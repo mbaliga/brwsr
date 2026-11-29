@@ -1,0 +1,41 @@
+brwsr has no accounts, no analytics, no ads of its own and no server of ours. What you browse is not sent to us. Pages are fetched by Android's WebView straight from the sites you open, as in any browser, and the filter lists described below are downloaded straight from their publishers.
+
+brwsr is a web browser with almost no interface. There is one orb in a corner of the screen, and everything else appears only when you ask for it.
+
+THE ORB AND THE PILL
+• Drag the orb to any corner of the screen. It settles into the nearest corner and remembers it
+• Tap it to open the pill: the address field, a Go button and a menu button. Typing a search term uses the search engine you chose (DuckDuckGo, Startpage, Brave, Google or Kagi)
+• Long-press the orb to see your open tabs
+• The menu holds back, forward, reload, home, tabs and share, plus the switches for the site you are on
+
+THE LANDING WALL
+A new tab shows a wall of the sites you open most, pinned sites first. Choose Curved wall, Flat grid, Coverflow or Carousel in Settings. Long-press a card to pin or remove it. The wall keeps a small picture and icon of each site on your phone, and Clear browsing data in Settings deletes them.
+
+PER-SITE SWITCHES
+Each site remembers its own settings.
+• Block ads & trackers: on or off for this site
+• JavaScript: on or off for this site
+• Desktop site: asks for the desktop version of the page, lays it out at a 1280 pixel width and shows a cursor with a thumb-sized trackball puck (joystick or trackball, click buttons, scroll wheel, right or left hand)
+• Zappr: tap an element on the page and hide it for good, walk up to its parent, hide every element alike, or search by CSS selector or by text (for example "Sponsored") and hide all matches, including ones that load later. Zapped items are listed in Customize, where you can bring each one back
+• Customize: dark mode, un-stick fixed headers and banners, hide images, a font choice, text size from 50% to 200%, and a CSS editor for this site or for all sites
+• Nakd: strip the page of its style sheets, once or always for the site
+• Pin to landing: add the site to the wall
+
+AD AND TRACKER BLOCKING
+• Requests for images, scripts and other parts of a page that match a filter list are refused before they load. The page you navigate to is not blocked by the list
+• A short list is built in and works offline. Nine community lists (EasyList, EasyPrivacy, uBlock filters, uBlock Privacy, AdGuard DNS, Peter Lowe's list, StevenBlack hosts, Fanboy Annoyances and URLhaus) are downloaded from their publishers about every 4 days or when you tap Update lists now. Each can be switched off
+• Page elements that the lists mark as ad spaces are hidden
+• Pop-ups you did not tap are blocked, and so are page-started jumps to known ad domains
+• Third-party cookies are off for new tabs
+• Sites cannot use your location, camera or microphone. There is no way to allow them
+• Sends the Global Privacy Control signal, which you can switch off
+Filter lists are not perfect. Some ads will get through and some pages may break. Switch blocking off for a site from its menu.
+
+WHAT IT DOES NOT HAVE
+There is no private (incognito) mode, no sync, no bookmarks screen, no extensions and no password manager of its own. Cookies, site data and the wall are kept on your phone until you clear them with Clear browsing data in Settings.
+
+BROWSER BASICS
+• Tabs, back and forward, file uploads, downloads through Android's download manager, full-screen video, and an option to hide the status and navigation bars
+• Open links from other apps, and send text or a link to brwsr from the share sheet
+
+Pages are drawn by the Android System WebView on your phone, so the rendering engine is updated by Android and not by this app. The sites you visit have their own privacy practices, which brwsr does not control.
