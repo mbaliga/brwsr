@@ -10,7 +10,7 @@
 
 | | |
 |---|---|
-| applicationId | `dev.aarso.brwsr` (permanent once published) |
+| applicationId | `com.asoc.brwsr` (permanent once published) |
 | Version | `0.1.0` (versionCode `1`), so the changelog file is `changelogs/1.txt` |
 | minSdk / targetSdk / compileSdk | `26` / `36` / `36` |
 | Category | **Tools** (owner may prefer Communication; see decisions) |
@@ -125,7 +125,7 @@ receives, and this app does not control them.
 | `INTERNET` | app manifest | Load web pages; download filter lists |
 | `ACCESS_NETWORK_STATE` | app manifest | **Not used by any app code** (no `ConnectivityManager`). Remove it, or keep it and say nothing; it is a normal permission either way |
 | `WRITE_EXTERNAL_STORAGE`, `maxSdkVersion=28` | app manifest | Saving downloads on Android 8 and 9 |
-| `dev.aarso.brwsr.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | normally merged from `androidx.core` | Expected, not seen: no build was run. Confirm on the release AAB |
+| `com.asoc.brwsr.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | normally merged from `androidx.core` | Expected, not seen: no build was run. Confirm on the release AAB |
 
 No camera, microphone, location, contacts, notifications permission or `AD_ID` is declared.
 All are normal permissions: no declaration form. The app is exported through `MainActivity`

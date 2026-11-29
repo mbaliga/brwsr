@@ -9,7 +9,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "dev.aarso.brwsr"
+        applicationId = "com.asoc.brwsr"
         minSdk = 26
         targetSdk = 36
         versionCode = 1

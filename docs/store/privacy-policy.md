@@ -7,7 +7,7 @@
 
 **Last updated: 29 November 2026**
 
-brwsr is a web browser for Android (package `dev.aarso.brwsr`) made by **A System of Cells**.
+brwsr is a web browser for Android (package `com.asoc.brwsr`) made by **A System of Cells**.
 
 ## The short version
 
