@@ -1,0 +1,1 @@
+First release. One orb and a pill instead of a toolbar. A landing wall of your most-visited sites. Built-in ad and tracker blocking with per-site switches, Zappr to hide page elements, per-site CSS and Nakd, and a desktop mode with a trackball puck.
