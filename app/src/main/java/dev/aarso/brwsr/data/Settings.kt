@@ -21,8 +21,10 @@ class Settings(context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences("brwsr", Context.MODE_PRIVATE)
 
     var orbCorner by enumPref("orbCorner", Corner.BottomRight)
-    var wallStyle by enumPref("wallStyle", WallStyle.Curved)
+    var wallStyle by enumPref("wallStyle", WallStyle.Flat)
     var searchEngine by enumPref("searchEngine", SearchEngine.DuckDuckGo)
+    /** Ask the chosen search engine for suggestions while typing words (never addresses). */
+    var webSuggestions by boolPref("webSuggestions", true)
     var immersive by boolPref("immersive", false)
     /** Orb distance from the side edge and from the bottom/top edge: one value, so it is symmetric. */
     var orbInsetDp by floatPref("orbInsetDp", OrbMargins.INSET_DP)
@@ -33,6 +35,8 @@ class Settings(context: Context) {
     var adblock by boolPref("adblock", true)
     var cosmetic by boolPref("cosmetic", true)
     var blockPopups by boolPref("blockPopups", true)
+    /** Refuse every cookie, first-party ones too, except on sites the user has allowed. */
+    var rejectCookies by boolPref("rejectCookies", true)
     var blockThirdPartyCookies by boolPref("block3pCookies", true)
     var sendGpc by boolPref("sendGpc", true)
     var enabledLists by stringSetPref("enabledLists", FilterListCatalog.all.map { it.id }.toSet())

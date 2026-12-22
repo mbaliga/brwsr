@@ -191,7 +191,41 @@ object OrbPull {
     fun offset(distanceDp: Float, enabled: Boolean): Float =
         if (enabled) min(MAX_OFFSET_DP, distanceDp * FOLLOW) else min(DISABLED_MAX_DP, distanceDp * DISABLED_FOLLOW)
 
-    fun armed(distanceDp: Float, enabled: Boolean): Boolean = enabled && distanceDp >= ARM_DP
+    fun armed(distanceDp: Float, enabled: Boolean, armAt: Float = ARM_DP): Boolean = enabled && distanceDp >= armAt
+
+    /**
+     * Where a pull arms, given how close the orb sits to the edges. Pulling toward the near edge
+     * leaves the finger only the inset plus half the orb, so a tight inset arms sooner; otherwise
+     * forward and reload could never fire from the bottom-right corner.
+     */
+    fun armDistance(dir: PullDir, corner: Corner, insetDp: Float, orbDp: Float): Float {
+        val towardEdge = when (dir) {
+            PullDir.Left -> !corner.isRight
+            PullDir.Right -> corner.isRight
+            PullDir.Up -> !corner.isBottom
+            PullDir.Down -> corner.isBottom
+        }
+        return if (towardEdge) min(ARM_DP, insetDp + orbDp / 2f - EDGE_SLACK_DP) else ARM_DP
+    }
+
+    private const val EDGE_SLACK_DP = 8f
+}
+
+/** What a pull does. */
+enum class OrbAction { Back, Wall, Forward, Reload, Share }
+
+object OrbActions {
+    /** Left = back (or the wall, when the page has nothing behind it), right = forward, down = reload, up = share. */
+    fun of(dir: PullDir, canGoBack: Boolean): OrbAction = when (dir) {
+        PullDir.Left -> if (canGoBack) OrbAction.Back else OrbAction.Wall
+        PullDir.Right -> OrbAction.Forward
+        PullDir.Down -> OrbAction.Reload
+        PullDir.Up -> OrbAction.Share
+    }
+
+    /** On the wall there is no page to act on; forward needs a page ahead. */
+    fun enabled(dir: PullDir, onPage: Boolean, canGoForward: Boolean): Boolean =
+        onPage && (dir != PullDir.Right || canGoForward)
 }
 
 /** The orb sits the same distance from the side edge and from the bottom (or top) edge. */

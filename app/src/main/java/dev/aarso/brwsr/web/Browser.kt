@@ -2,25 +2,32 @@ package dev.aarso.brwsr.web
 
 import android.annotation.SuppressLint
 import android.app.DownloadManager
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
+import android.net.http.SslError
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.ServiceWorkerClient
+import android.webkit.ServiceWorkerController
+import android.webkit.SslErrorHandler
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -33,11 +40,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import dev.aarso.brwsr.adblock.FilterLists
+import dev.aarso.brwsr.core.DownloadName
 import dev.aarso.brwsr.core.Hosts
+import dev.aarso.brwsr.core.LinkKind
+import dev.aarso.brwsr.core.NavPolicy
 import dev.aarso.brwsr.core.OmniIndex
+import dev.aarso.brwsr.core.SiteOrigins
 import dev.aarso.brwsr.core.UrlInput
 import dev.aarso.brwsr.data.History
 import dev.aarso.brwsr.data.Settings
@@ -58,7 +70,15 @@ interface BrowserHost {
     fun launchExternal(intent: Intent): Boolean
     fun enterVideoFullscreen(view: View, onExit: () -> Unit)
     fun exitVideoFullscreen()
+    /** Android 8 and 9 need a permission before a file can be saved to Downloads. */
+    fun withDownloadAccess(run: () -> Unit)
 }
+
+/** A file a page wants to save, waiting for the user's yes. */
+data class DownloadAsk(
+    val url: String, val name: String, val size: String?, val from: String,
+    internal val userAgent: String, internal val mime: String?, internal val cookie: String?,
+)
 
 /** Zappr's UI state (the page does the inspecting; native shows the controls). */
 class ZapprState {
@@ -90,6 +110,13 @@ class Browser(
     var current by mutableStateOf<Tab?>(null)
         private set
     val zappr = ZapprState()
+    /** The file waiting for a yes, if any. One at a time: a page can't queue up a pile of them. */
+    var download by mutableStateOf<DownloadAsk?>(null)
+        private set
+    private val gate = CookieGate()
+    /** Hosts the user chose to open without https, until the app closes. */
+    private val plainHttpOk = HashSet<String>()
+    private var workersGuarded = false
     private val docStart = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
 
     private val mobileUa: String by lazy {
@@ -115,8 +142,7 @@ class Browser(
     // ---- tabs ------------------------------------------------------------------------------
 
     fun newTab(url: String? = null, select: Boolean = true): Tab {
-        val tab = Tab(nextId++, createWebView())
-        configure(tab)
+        val tab = Tab(nextId++, ::openWebView)
         tabs += tab
         if (select) select(tab)
         if (url != null) load(tab, url)
@@ -125,31 +151,53 @@ class Browser(
 
     fun select(tab: Tab) {
         if (zappr.active) stopZappr()
-        current?.takeIf { it !== tab }?.let { captureThumb(it) }
+        current?.takeIf { it !== tab }?.let { captureThumb(it, keep = true) }
         current = tab
-        tab.webView.onResume()
+        tab.webViewOrNull?.onResume()
+        if (!tab.landing) wake(tab)
+        followCookies(tab)
     }
 
     fun close(tab: Tab) {
         val i = tabs.indexOf(tab)
         if (i < 0) return
+        val onWall = tab.landing
         tabs.removeAt(i)
-        (tab.webView.parent as? ViewGroup)?.removeView(tab.webView)
-        tab.webView.destroy()
+        tab.releaseWebView()?.let(::discard)
         if (current === tab) {
             current = null
-            if (tabs.isEmpty()) newTab() else select(tabs[(i - 1).coerceAtLeast(0)])
+            if (tabs.isEmpty()) { newTab(); return }
+            // Closing from the wall stays on the wall, whichever page is next in line.
+            val next = tab.opener?.takeIf { it in tabs } ?: tabs[(i - 1).coerceAtLeast(0)]
+            if (onWall) next.landing = true
+            select(next)
         }
+    }
+
+    private fun discard(wv: WebView) {
+        (wv.parent as? ViewGroup)?.removeView(wv)
+        wv.destroy()
     }
 
     fun goHome() {
         val t = current ?: return
         if (zappr.active) stopZappr()
-        captureThumb(t)
+        captureThumb(t, keep = true)
         t.landing = true
     }
 
-    fun showPage() { current?.let { if (it.url != null) it.landing = false } }
+    fun showPage() {
+        val t = current ?: return
+        if (t.url == null) return
+        t.landing = false
+        wake(t)
+    }
+
+    /** Loads a page that has only been a card since the app started. */
+    private fun wake(t: Tab) { t.pendingUrl?.let { load(t, it) } }
+
+    /** Pages on the wall: every tab that has an address. */
+    val openPages: List<Tab> get() = tabs.filter { it.url != null }
 
     /** An open page showing exactly this address, if any. */
     fun findOpen(url: String): Tab? {
@@ -170,36 +218,187 @@ class Browser(
         }
         val t = if (newPageFromWall && current?.url != null) newTab() else current ?: newTab()
         load(t, url)
+        // With no scheme typed, https was our guess: offer plain http if the site has no https.
+        if (UrlInput.schemeWasGuessed(input, url)) t.upgradedFrom = "http://" + url.removePrefix("https://")
     }
 
-    fun load(tab: Tab, url: String) {
+    /** A link, a search or shared text from another app. Always its own page. */
+    fun openFromOutside(text: String) {
+        val url = UrlInput.fromOutside(text, settings.searchEngine)
+        if (url.isEmpty()) return
+        findOpen(url)?.let { select(it); showPage(); return }
+        val blank = current?.takeIf { it.url == null }
+        load(blank ?: newTab(), url)
+    }
+
+    fun load(tab: Tab, asked: String) {
+        if (!NavPolicy.isWeb(asked) && asked != "about:blank") return
+        val url = secure(tab, asked)
         tab.landing = false
+        tab.pendingUrl = null
+        tab.problem = null
+        tab.reading = false
+        tab.url = url
+        tab.navigatingTo = url
         applySiteSettings(tab, Hosts.hostOf(url))
         val headers = if (settings.sendGpc) mapOf("Sec-GPC" to "1", "DNT" to "1") else emptyMap()
         tab.webView.loadUrl(url, headers)
+    }
+
+    /** https first: a public http address is tried over https, unless the user already chose otherwise. */
+    private fun secure(tab: Tab, url: String): String {
+        val host = Hosts.hostOf(url)
+        val better = if (host in plainHttpOk) null else NavPolicy.upgrade(url)
+        tab.upgradedFrom = if (better != null) url else null
+        tab.httpAsked = better != null
+        return better ?: url
+    }
+
+    /** The user read the warning and wants the page over plain http anyway. */
+    fun continueWithoutHttps() {
+        val t = current ?: return
+        val p = t.problem ?: return
+        if (!p.canContinue) return
+        val http = "http://" + p.url.substringAfter("://")
+        Hosts.hostOf(http)?.let(plainHttpOk::add)
+        load(t, http)
     }
 
     fun back(): Boolean {
         val t = current ?: return false
         if (zappr.active) { stopZappr(); return true }
         if (t.landing) {
-            if (t.url != null) { t.landing = false; return true }
+            if (t.url != null) { showPage(); return true }
             return false
         }
-        if (t.webView.canGoBack()) { t.webView.goBack(); return true }
+        if (t.reading) { setReading(false); return true }
+        val wv = t.webViewOrNull
+        if (t.problem != null) {
+            // A refused page never replaced the one before it, so that one is still there.
+            t.problem = null
+            val under = wv?.url
+            if (under != null && under != t.url && NavPolicy.isWeb(under)) {
+                t.url = under
+                applySiteSettings(t, Hosts.hostOf(under))
+                return true
+            }
+        }
+        if (wv != null && wv.canGoBack()) {
+            aim(t, wv, -1)
+            wv.goBack()
+            return true
+        }
         goHome()
         return true
     }
 
-    fun forward() { current?.webView?.takeIf { it.canGoForward() }?.goForward() }
-    fun reload() { current?.webView?.reload() }
+    fun forward() {
+        val t = current ?: return
+        val wv = t.webViewOrNull?.takeIf { it.canGoForward() } ?: return
+        t.problem = null
+        t.reading = false
+        aim(t, wv, 1)
+        wv.goForward()
+    }
 
+    /** Going back or forward skips shouldOverrideUrlLoading, so the site's settings go on here. */
+    private fun aim(t: Tab, wv: WebView, step: Int) {
+        val list = wv.copyBackForwardList()
+        val i = list.currentIndex + step
+        if (i !in 0 until list.size) return
+        val url = list.getItemAtIndex(i).url
+        t.navigatingTo = url
+        t.upgradedFrom = null
+        t.httpAsked = false
+        applySiteSettings(t, Hosts.hostOf(url))
+    }
+
+    fun reload() {
+        val t = current ?: return
+        val p = t.problem
+        t.reading = false
+        when {
+            p != null -> load(t, t.upgradedFrom ?: p.url)
+            t.pendingUrl != null -> wake(t)
+            else -> { t.navigatingTo = t.url; t.webViewOrNull?.reload() }
+        }
+    }
+
+    /** Last time's pages come back as cards on the wall; each loads when it is opened. */
     fun restore(urls: List<String>) {
-        urls.forEach { newTab(it, select = false).landing = true }
+        urls.filter(NavPolicy::isWeb).forEach { u ->
+            val t = Tab(nextId++, ::openWebView)
+            t.url = u
+            t.pendingUrl = u
+            t.pageHost = Hosts.hostOf(u)
+            t.title = history.titleOf(u)
+            tabs += t
+        }
         if (tabs.isEmpty()) newTab() else select(tabs.last())
     }
 
     fun openUrls(): List<String> = tabs.mapNotNull { it.url }
+
+    /** The app left the screen: every page stops its timers and sound, not only the one in front. */
+    fun pause() {
+        tabs.forEach { it.webViewOrNull?.onPause() }
+        if (settings.rejectCookies) gate.sweep(uninvited())
+    }
+
+    /** Part of "Clear browsing data": the cache, each page's back list, and its picture on the wall. */
+    fun forgetPages() {
+        // The cache is shared by every WebView; with none open yet, one is made to reach it.
+        val any = tabs.firstNotNullOfOrNull { it.webViewOrNull }
+        if (any != null) any.clearCache(true) else createWebView().apply { clearCache(true); destroy() }
+        tabs.forEach { t ->
+            t.webViewOrNull?.clearHistory()
+            t.thumb = null
+            t.canGoBack = false
+            t.canGoForward = false
+        }
+    }
+
+    fun resume() = tabs.forEach { it.webViewOrNull?.onResume() }
+
+    // ---- cookies ---------------------------------------------------------------------------
+
+    fun cookiesAllowed(host: String?): Boolean = !settings.rejectCookies || rules.cookiesAllowed(host)
+
+    /** Hosts of the open pages that may not keep cookies. */
+    private fun uninvited(): List<String> = tabs.mapNotNull { it.pageHost }.filterNot(::cookiesAllowed)
+
+    private fun followCookies(t: Tab) {
+        if (t !== current) return
+        // Nothing to refuse until a page is opened; asking earlier would start WebView for nothing.
+        if (t.webViewOrNull == null) return
+        gate.follow(cookiesAllowed(t.pageHost), uninvited())
+    }
+
+    fun setCookies(allow: Boolean) {
+        val t = current ?: return
+        val host = t.pageHost ?: return
+        if (allow) {
+            rules.update(host) { it.copy(cookies = true) }
+        } else {
+            // The permission may sit on a parent domain: take it back wherever it is.
+            Hosts.suffixes(host).filter { rules.of(it).cookies }.toList().forEach { h -> rules.update(h) { it.copy(cookies = false) } }
+        }
+        followCookies(t)
+        if (!allow) gate.forget(host)
+        t.webViewOrNull?.reload()
+    }
+
+    /** The settings switch. Turning refusal on also throws away what sites stored before. */
+    fun setRejectCookies(on: Boolean) {
+        settings.rejectCookies = on
+        if (on) CookieManager.getInstance().removeAllCookies(null)
+        current?.let(::followCookies)
+    }
+
+    fun setBlockThirdPartyCookies(on: Boolean) {
+        settings.blockThirdPartyCookies = on
+        tabs.forEach { t -> t.webViewOrNull?.let { CookieManager.getInstance().setAcceptThirdPartyCookies(it, !on) } }
+    }
 
     // ---- per-site switches --------------------------------------------------------------
 
@@ -241,14 +440,35 @@ class Browser(
 
     fun setTextZoom(percent: Int) {
         updateRule { it.copy(textZoom = percent) }
-        current?.webView?.settings?.textZoom = percent
+        current?.webViewOrNull?.settings?.textZoom = percent
     }
+
+    /** Read mode: only the article. The page stays loaded underneath, so leaving is instant. */
+    fun setReading(on: Boolean) {
+        val t = current ?: return
+        val wv = t.webViewOrNull ?: return
+        if (!on) {
+            t.reading = false
+            wv.evaluateJavascript("window.__brwsrReader&&__brwsrReader.close()", null)
+            return
+        }
+        wv.evaluateJavascript(scripts.reader) { raw ->
+            when (Scripts.decode(raw)) {
+                "on" -> t.reading = true
+                "none" -> say("No article found on this page")
+                else -> say("Read mode needs JavaScript on for this site")
+            }
+        }
+    }
+
+    private fun say(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
 
     // ---- Zappr -------------------------------------------------------------------------
 
     fun startZappr() {
         val t = current ?: return
         if (t.landing) return
+        if (t.reading) setReading(false)
         zappr.reset()
         zappr.active = true
         t.webView.evaluateJavascript(scripts.zappr(t.token), null)
@@ -320,18 +540,35 @@ class Browser(
     // ---- scripts -------------------------------------------------------------------------
 
     private fun refreshScripts() {
-        for (t in tabs) installPageScript(t, live = true)
+        for (t in tabs) t.webViewOrNull?.let { installPageScripts(t, it, live = true) }
         tabs.forEach { it.adblockActive = settings.adblock && !rules.of(it.pageHost).adblockOff }
     }
 
-    private fun installPageScript(t: Tab, live: Boolean) {
-        val src = scripts.page(t.token, settings, rules.all, filters.engine)
+    private fun installPageScripts(t: Tab, wv: WebView, live: Boolean) {
+        val src = scripts.page(t.token, settings, filters.engine)
         if (docStart) {
-            t.pageScript?.remove()
-            t.pageScript = runCatching { WebViewCompat.addDocumentStartJavaScript(t.webView, src, setOf("*")) }.getOrNull()
+            t.pageScripts.forEach { it.remove() }
+            t.pageScripts.clear()
+            runCatching { WebViewCompat.addDocumentStartJavaScript(wv, src, setOf("*")) }.getOrNull()?.let(t.pageScripts::add)
+            // Each site's rule goes only to that site, so no page can read off the others.
+            rules.all.forEach { (host, rule) ->
+                val origins = SiteOrigins.of(host)
+                if (origins.isNotEmpty()) {
+                    runCatching { WebViewCompat.addDocumentStartJavaScript(wv, scripts.siteRule(rule), origins) }
+                        .getOrNull()?.let(t.pageScripts::add)
+                }
+            }
         }
-        // Re-running the script on the live page applies the new rules without a reload.
-        if (live && !t.landing && t.url != null) t.webView.evaluateJavascript(src, null)
+        // Re-running the scripts on the live page applies the new rules without a reload.
+        if (live && t.url != null && t.pendingUrl == null) {
+            wv.evaluateJavascript(src, null)
+            pushRule(t, wv)
+        }
+    }
+
+    /** The rule for the page that is showing, for WebViews or ports the registered scripts can't cover. */
+    private fun pushRule(t: Tab, wv: WebView) {
+        wv.evaluateJavascript(scripts.siteRule(rules.nearest(t.pageHost) ?: SiteRule()), null)
     }
 
     private fun applyDesktop(t: Tab, on: Boolean) {
@@ -356,6 +593,7 @@ class Browser(
         if (r.desktop != t.desktop) applyDesktop(t, r.desktop)
         t.adblockActive = settings.adblock && !r.adblockOff
         t.pageHost = host
+        followCookies(t)
     }
 
     /** Cosmetic CSS that depends on the page: the list's site-specific rules. */
@@ -383,6 +621,8 @@ class Browser(
 
     // ---- WebView ------------------------------------------------------------------------
 
+    private fun openWebView(t: Tab): WebView = createWebView().also { configure(t, it) }
+
     private fun createWebView(): WebView = WebView(context).apply {
         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         setBackgroundColor(android.graphics.Color.BLACK)
@@ -402,23 +642,52 @@ class Browser(
             allowFileAccess = false
             allowContentAccess = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            safeBrowsingEnabled = true
             userAgentString = mobileUa
         }
     }
 
-    private fun configure(t: Tab) {
-        val wv = t.webView
+    private fun configure(t: Tab, wv: WebView) {
+        guardWorkers()
         CookieManager.getInstance().setAcceptThirdPartyCookies(wv, !settings.blockThirdPartyCookies)
+        // Keeps our package name out of the X-Requested-With header, where this WebView allows it.
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
+            runCatching { WebSettingsCompat.setRequestedWithHeaderOriginAllowList(wv.settings, emptySet()) }
+        }
         wv.addJavascriptInterface(JsBridge(t.token, { keys -> onSurvey(t, keys) }, ::onZapprMessage), "BrwsrBridge")
         wv.webViewClient = Client(t)
         wv.webChromeClient = Chrome(t)
-        wv.setDownloadListener { url, ua, disposition, mime, _ -> download(url, ua, disposition, mime) }
-        installPageScript(t, live = false)
+        wv.setDownloadListener { url, ua, disposition, mime, length -> askDownload(t, url, ua, disposition, mime, length) }
+        installPageScripts(t, wv, live = false)
     }
 
-    private inner class Client(private val t: Tab) : WebViewClient() {
-        private val empty get() = WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+    /** Service workers fetch outside any page's client, so the same blocking goes on them here. */
+    private fun guardWorkers() {
+        if (workersGuarded) return
+        workersGuarded = true
+        runCatching {
+            val c = ServiceWorkerController.getInstance()
+            c.serviceWorkerWebSettings.allowFileAccess = false
+            c.serviceWorkerWebSettings.allowContentAccess = false
+            c.setServiceWorkerClient(object : ServiceWorkerClient() {
+                override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? {
+                    if (!settings.adblock) return null
+                    val from = request.requestHeaders.entries.firstOrNull { it.key.equals("Referer", true) || it.key.equals("Origin", true) }
+                    val host = from?.value?.let(Hosts::hostOf)
+                    if (rules.of(host).adblockOff || !filters.engine.shouldBlock(request.url.toString(), host)) return null
+                    filters.blockedCount.incrementAndGet()
+                    return nothing()
+                }
+            })
+        }
+    }
 
+    private fun nothing() = WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+
+    /** On screen now: in front, and not behind the wall. */
+    private fun visible(t: Tab) = t === current && !t.landing
+
+    private inner class Client(private val t: Tab) : WebViewClient() {
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
             if (request.isForMainFrame || !t.adblockActive) return null
             val url = request.url.toString()
@@ -426,63 +695,80 @@ class Browser(
             if (!filters.engine.shouldBlock(url, t.pageHost)) return null
             filters.blockedCount.incrementAndGet()
             main.post { t.blocked++ }
-            return empty
+            return nothing()
         }
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-            val uri = request.url
-            val scheme = uri.scheme?.lowercase()
-            if (scheme == "http" || scheme == "https") {
-                val host = uri.host?.lowercase()
-                // Redirect chains into ad networks that the user didn't tap for.
-                if (request.isForMainFrame && !request.hasGesture() && t.adblockActive && host != null &&
-                    filters.engine.isBlockedDomain(host) && request.isRedirect.not()
-                ) return true
-                if (request.isForMainFrame) {
-                    val h = Hosts.hostOf(uri.toString())
-                    val r = rules.of(h)
-                    if (view.settings.javaScriptEnabled == r.jsOff || r.desktop != t.desktop) {
-                        applySiteSettings(t, h)
-                        view.loadUrl(uri.toString())
-                        return true
-                    }
-                }
-                return false
+            val url = request.url.toString()
+            // Frames load blank, blob and data documents of their own; those stay inside the page.
+            if (url == "about:blank") return false
+            if (!request.isForMainFrame && NavPolicy.schemeOf(url) in setOf("about", "blob", "data")) return false
+            when (NavPolicy.classify(url, request.hasGesture())) {
+                LinkKind.Blocked -> return true
+                LinkKind.External -> return openExternal(t, url)
+                LinkKind.Web -> Unit
             }
-            if (!request.hasGesture()) return true
-            return openExternal(uri.toString())
+            if (!request.isForMainFrame) return false
+            val host = Hosts.hostOf(url)
+            // Jumps into ad networks: ones nobody tapped for, and pop-ups that turn out to be one.
+            if (t.adblockActive && host != null && filters.engine.isBlockedDomain(host)) {
+                if (t.popup && t.url == null) { main.post { close(t) }; return true }
+                if (!request.hasGesture() && !request.isRedirect) return true
+            }
+            val better = if (host in plainHttpOk) null else NavPolicy.upgrade(url)
+            if (better != null) {
+                // The https page answered by sending us back to http: there is no https to be had.
+                if (request.isRedirect && t.upgradedFrom != null && t.upgradedFrom!!.trimEnd('/') == url.trimEnd('/')) {
+                    fail(t, PageProblem(PageProblem.Kind.NoHttps, url, host.orEmpty(), canContinue = true))
+                    return true
+                }
+                load(t, url)
+                return true
+            }
+            val r = rules.of(host)
+            if (view.settings.javaScriptEnabled == r.jsOff || r.desktop != t.desktop) {
+                load(t, url)
+                return true
+            }
+            t.navigatingTo = url
+            t.problem = null
+            if (!request.isRedirect) { t.upgradedFrom = null; t.httpAsked = false }
+            if (visible(t)) gate.follow(cookiesAllowed(host), uninvited())
+            return false
         }
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
             t.url = url
-            t.landing = false
+            if (t.problem?.url != url) t.problem = null
+            t.reading = false
+            // Pages that set no background expect white, as in every other browser.
+            view.setBackgroundColor(android.graphics.Color.WHITE)
             t.blocked = 0
             t.nakdNow = false
             t.siteCssPushedFor = null
             t.minScale = Float.MAX_VALUE
             val host = Hosts.hostOf(url)
             if (host != t.pageHost || view.settings.textZoom != rules.of(host).textZoom) applySiteSettings(t, host)
-            t.pageHost = host
             t.favicon = host?.let { topSites.icons[it] }
-            if (!docStart) installPageScript(t, live = false)
         }
 
         override fun onPageCommitVisible(view: WebView, url: String) {
-            if (!docStart) view.evaluateJavascript(scripts.page(t.token, settings, rules.all, filters.engine), null)
+            if (!docStart) view.evaluateJavascript(scripts.page(t.token, settings, filters.engine), null)
+            if (!docStart || Uri.parse(url).port != -1) pushRule(t, view)
             pushSiteCss(t)
         }
 
         override fun onPageFinished(view: WebView, url: String) {
-            t.url = url
+            if (t.problem == null) t.url = url
             t.canGoBack = view.canGoBack()
             t.canGoForward = view.canGoForward()
             pushSiteCss(t)
-            if (t.lastRecorded != url && url.startsWith("http")) {
+            if (t.lastRecorded != url && url.startsWith("http") && t.problem == null) {
                 t.lastRecorded = url
                 topSites.recordVisit(url, view.title)
                 history.record(url, view.title)
             }
-            main.postDelayed({ if (current === t && !t.landing && t.progress >= 100) captureThumb(t) }, 1500)
+            main.postDelayed({ if (current === t && !t.landing && t.progress >= 100) captureThumb(t, keep = true) }, 1500)
         }
 
         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
@@ -496,18 +782,70 @@ class Browser(
         }
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-            // A dead renderer must not take the app down: replace the WebView and reload.
+            // A dead renderer must not take the app down. It usually takes every page with it, so
+            // only the page in front comes back at once; the rest load when they are next opened.
             val url = t.url
-            (view.parent as? ViewGroup)?.removeView(view)
-            view.destroy()
-            t.webView = createWebView()
-            t.pageScript = null
-            t.desktopScript = null
-            configure(t)
-            if (t.desktop) applyDesktop(t, true)
-            url?.let { load(t, it) }
+            t.releaseWebView()?.let(::discard)
+            t.desktop = false
+            t.reading = false
+            t.pendingUrl = url
+            if (zappr.active) { zappr.active = false; zappr.reset() }
+            val now = SystemClock.elapsedRealtime()
+            val again = now - t.lastCrash < 10_000
+            t.lastCrash = now
+            when {
+                again && url != null -> fail(t, PageProblem(PageProblem.Kind.Failed, url, "This page keeps crashing."))
+                visible(t) -> wake(t)
+            }
             return true
         }
+
+        override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+            // Never continue past a bad certificate, and never offer to.
+            handler.cancel()
+            // Pictures and frames with a bad certificate are dropped; only the page itself is reported.
+            if (error.url.trimEnd('/') != t.navigatingTo?.trimEnd('/')) return
+            // Someone who asked for the http address may still have it: that was never private.
+            fail(t, PageProblem(PageProblem.Kind.Certificate, error.url, certificateReason(error), canContinue = t.httpAsked))
+        }
+
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+            if (!request.isForMainFrame) return
+            val url = request.url.toString()
+            if (t.problem?.kind == PageProblem.Kind.Certificate) return
+            val noTls = error.errorCode in listOf(ERROR_CONNECT, ERROR_FAILED_SSL_HANDSHAKE, ERROR_TIMEOUT, ERROR_IO)
+            fail(
+                t,
+                if (noTls && t.upgradedFrom != null && url.startsWith("https://")) {
+                    PageProblem(PageProblem.Kind.NoHttps, url, Hosts.hostOf(url).orEmpty(), canContinue = true)
+                } else {
+                    PageProblem(PageProblem.Kind.Failed, url, failure(error.errorCode))
+                },
+            )
+        }
+    }
+
+    private fun fail(t: Tab, p: PageProblem) {
+        t.problem = p
+        t.url = p.url
+        t.progress = 100
+    }
+
+    private fun certificateReason(e: SslError): String = when (e.primaryError) {
+        SslError.SSL_EXPIRED -> "Its certificate has expired."
+        SslError.SSL_NOTYETVALID -> "Its certificate isn't valid yet. Check that your phone's date is right."
+        SslError.SSL_IDMISMATCH -> "Its certificate belongs to a different site."
+        SslError.SSL_UNTRUSTED -> "Its certificate wasn't issued by anyone your phone trusts."
+        else -> "Its certificate isn't valid."
+    }
+
+    private fun failure(code: Int): String = when (code) {
+        WebViewClient.ERROR_HOST_LOOKUP -> "No site was found at this address, or you're offline."
+        WebViewClient.ERROR_CONNECT -> "The site refused the connection, or you're offline."
+        WebViewClient.ERROR_TIMEOUT -> "The site took too long to answer."
+        WebViewClient.ERROR_REDIRECT_LOOP -> "The site keeps sending the page in circles. It may need cookies: allow them from the menu and reload."
+        WebViewClient.ERROR_UNSAFE_RESOURCE -> "This page was reported as dangerous."
+        else -> "The page couldn't be opened."
     }
 
     private inner class Chrome(private val t: Tab) : WebChromeClient() {
@@ -525,14 +863,35 @@ class Browser(
 
         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
             if (settings.blockPopups && !isUserGesture) return false
+            if (!visible(t)) return false
             val tab = newTab()
             tab.landing = false
+            tab.popup = true
+            tab.opener = t
             (resultMsg.obj as WebView.WebViewTransport).webView = tab.webView
             resultMsg.sendToTarget()
             return true
         }
 
-        override fun onCloseWindow(window: WebView) { tabs.firstOrNull { it.webView === window }?.let(::close) }
+        // A page may close itself only if a page opened it.
+        override fun onCloseWindow(window: WebView) { if (t.popup) main.post { close(t) } }
+
+        // Only the page you are looking at may put a dialog in front of you.
+        override fun onJsAlert(view: WebView, url: String, message: String, result: JsResult) = quiet(result)
+        override fun onJsConfirm(view: WebView, url: String, message: String, result: JsResult) = quiet(result)
+        override fun onJsPrompt(view: WebView, url: String, message: String, defaultValue: String?, result: JsPromptResult) = quiet(result)
+        // Leaving is leaving: no "are you sure" from a page you have already moved on from.
+        override fun onJsBeforeUnload(view: WebView, url: String, message: String, result: JsResult): Boolean {
+            if (visible(t)) return false
+            result.confirm()
+            return true
+        }
+
+        private fun quiet(result: JsResult): Boolean {
+            if (visible(t)) return false
+            result.cancel()
+            return true
+        }
 
         override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
             val h = host ?: return false
@@ -551,40 +910,75 @@ class Browser(
             callback.invoke(origin, false, false)
     }
 
-    private fun openExternal(url: String): Boolean {
+    private fun openExternal(t: Tab, url: String): Boolean {
+        if (!visible(t)) return true
         val intent = runCatching {
-            if (url.startsWith("intent:")) Intent.parseUri(url, Intent.URI_INTENT_SCHEME) else Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            if (url.startsWith("intent:", ignoreCase = true)) Intent.parseUri(url, Intent.URI_INTENT_SCHEME)
+            else Intent(Intent.ACTION_VIEW, Uri.parse(url))
         }.getOrNull() ?: return true
-        intent.addCategory(Intent.CATEGORY_BROWSABLE)
-        intent.component = null
-        intent.selector = null
-        val launched = host?.launchExternal(intent) ?: false
-        if (!launched) intent.getStringExtra("browser_fallback_url")?.let { fb -> current?.let { load(it, fb) } }
+        val fallback = NavPolicy.safeFallback(intent.getStringExtra("browser_fallback_url"))
+        // The page wrote this intent. It may name an app and an address, nothing more: no exact
+        // component, no extras, no access grants, and no address that points into this phone.
+        val target = intent.data?.toString()
+        if (target != null && NavPolicy.classify(target, hasGesture = true) == LinkKind.Blocked) return true
+        val clean = Intent(Intent.ACTION_VIEW, intent.data)
+            .addCategory(Intent.CATEGORY_BROWSABLE)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        intent.`package`?.takeIf { it != context.packageName }?.let(clean::setPackage)
+        // An https address with no app named is just a page.
+        if (target != null && clean.`package` == null && NavPolicy.isWeb(target)) { load(t, target); return true }
+        val launched = target != null && host?.launchExternal(clean) == true
+        if (!launched) {
+            if (fallback != null) load(t, fallback) else say("No app on this phone opens that link")
+        }
         return true
     }
 
-    private fun download(url: String, ua: String, disposition: String?, mime: String?) {
-        val name = URLUtil.guessFileName(url, disposition, mime)
-        runCatching {
-            val req = DownloadManager.Request(Uri.parse(url))
-                .setMimeType(mime)
-                .addRequestHeader("User-Agent", ua)
-                .addRequestHeader("Cookie", CookieManager.getInstance().getCookie(url) ?: "")
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
-            (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(req)
-            Toast.makeText(context, name, Toast.LENGTH_SHORT).show()
-        }.onFailure {
-            try {
-                host?.launchExternal(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-            } catch (_: ActivityNotFoundException) {}
+    // ---- downloads -----------------------------------------------------------------------
+
+    private fun askDownload(t: Tab, url: String, ua: String, disposition: String?, mime: String?, length: Long) {
+        // A pop-up that only carried a file leaves an empty page behind.
+        val owner = if (t.popup && t.url == null) { main.post { close(t) }; true } else visible(t)
+        if (!owner || download != null) return
+        if (!NavPolicy.isWeb(url)) { say("brwsr can't save this kind of file"); return }
+        download = DownloadAsk(
+            url = url,
+            name = DownloadName.clean(URLUtil.guessFileName(url, disposition, mime)),
+            size = DownloadName.size(length),
+            from = Hosts.hostOf(url).orEmpty(),
+            userAgent = ua,
+            mime = mime,
+            cookie = gate.forDownload(url),
+        )
+    }
+
+    fun dismissDownload() { download = null }
+
+    fun saveDownload() {
+        val d = download ?: return
+        download = null
+        host?.withDownloadAccess {
+            runCatching {
+                val req = DownloadManager.Request(Uri.parse(d.url))
+                    .setMimeType(d.mime)
+                    .setTitle(d.name)
+                    .addRequestHeader("User-Agent", d.userAgent)
+                    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, d.name)
+                d.cookie?.let { req.addRequestHeader("Cookie", it) }
+                (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(req)
+            }.onSuccess { say("Saving to Downloads") }.onFailure { say("Couldn't save ${d.name}") }
         }
     }
 
-    /** Thumbnail for the wall and the tab switcher: the top of the page, card-shaped. */
-    fun captureThumb(t: Tab, whileLanding: Boolean = false) {
-        val wv = t.webView
-        if ((t.landing && !whileLanding) || t.url == null || wv.width <= 0 || wv.height <= 0 || !wv.isAttachedToWindow) return
+    /**
+     * The page's card on the wall: the top of what it is showing. [keep] also saves it as the
+     * site's picture, which outlives the page.
+     */
+    fun captureThumb(t: Tab, whileLanding: Boolean = false, keep: Boolean = false) {
+        val wv = t.webViewOrNull ?: return
+        if ((t.landing && !whileLanding) || t.url == null || t.problem != null) return
+        if (wv.width <= 0 || wv.height <= 0 || !wv.isAttachedToWindow) return
         runCatching {
             val scale = 360f / wv.width
             val h = minOf(wv.height.toFloat(), wv.width / CARD_ASPECT)
@@ -593,15 +987,25 @@ class Browser(
             c.scale(scale, scale)
             c.translate(-wv.scrollX.toFloat(), -wv.scrollY.toFloat())
             wv.draw(c)
+            // A page that hasn't drawn yet comes out one flat colour: keep the picture we have.
+            if (t.thumb != null && isFlat(bmp)) return
             t.thumb = bmp.asImageBitmap()
-            // The wall shows sites, not search results: a site's home page always updates its
-            // card, any other page only fills it in while it has none. And only the top of the
-            // page, never wherever the user scrolled to.
+            // The saved picture is per site, not per page: a site's home page always updates it,
+            // any other page only fills it in while it has none. And only the top of the page,
+            // never wherever the user scrolled to.
             val host = t.pageHost
-            if (wv.scrollY < 40 && host != null && (isHomePage(t.url) || !topSites.hasThumb(host))) {
+            if (keep && wv.scrollY < 40 && host != null && (isHomePage(t.url) || !topSites.hasThumb(host))) {
                 topSites.saveThumb(host, bmp)
             }
         }
+    }
+
+    private fun isFlat(b: Bitmap): Boolean {
+        val first = b.getPixel(0, 0)
+        for (y in 0 until 12) for (x in 0 until 12) {
+            if (b.getPixel(x * (b.width - 1) / 11, y * (b.height - 1) / 11) != first) return false
+        }
+        return true
     }
 
     /** True when a pinch-in on this page should open the tab overview rather than zoom it. */
@@ -609,7 +1013,7 @@ class Browser(
         val t = current ?: return false
         if (t.landing || t.url == null) return false
         @Suppress("DEPRECATION")
-        val scale = t.webView.scale
+        val scale = (t.webViewOrNull ?: return false).scale
         // Already at (or never moved from) the page's smallest zoom: nothing left to zoom out.
         return t.minScale == Float.MAX_VALUE || scale <= t.minScale * 1.04f
     }
@@ -620,7 +1024,7 @@ class Browser(
     }
 
     fun destroy() {
-        tabs.forEach { it.webView.destroy() }
+        tabs.forEach { t -> t.releaseWebView()?.let(::discard) }
         tabs.clear()
     }
 

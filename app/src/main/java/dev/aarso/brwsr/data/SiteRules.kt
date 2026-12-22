@@ -24,6 +24,10 @@ enum class FontChoice(val label: String, val css: String?) {
     Mono("Mono", "ui-monospace, 'Roboto Mono', monospace"),
 }
 
+enum class TextCase(val label: String, val css: String?) {
+    Site("Site", null), Lower("lower", "lowercase"), Upper("UPPER", "uppercase"), Title("Title", "capitalize");
+}
+
 /** Everything the user has decided about one site. */
 data class SiteRule(
     val zaps: List<String> = emptyList(),
@@ -38,6 +42,13 @@ data class SiteRule(
     val hideImages: Boolean = false,
     val font: FontChoice = FontChoice.Site,
     val textZoom: Int = 100,
+    val textCase: TextCase = TextCase.Site,
+    /** `#rrggbb`, or empty for the site's own. */
+    val background: String = "",
+    val textColor: String = "",
+    val linkColor: String = "",
+    /** Cookies are refused everywhere until the user allows them for a site. */
+    val cookies: Boolean = false,
 ) {
     val isEmpty get() = this == SiteRule()
 
@@ -47,6 +58,8 @@ data class SiteRule(
         put("css", css); put("nakd", nakd); put("adblockOff", adblockOff); put("desktop", desktop)
         put("jsOff", jsOff); put("dark", dark); put("unstick", unstick); put("hideImages", hideImages)
         put("font", font.name); put("textZoom", textZoom)
+        put("textCase", textCase.name); put("cookies", cookies)
+        put("bg", background); put("fg", textColor); put("link", linkColor)
     }
 
     companion object {
@@ -65,7 +78,15 @@ data class SiteRule(
             hideImages = o.optBoolean("hideImages"),
             font = runCatching { FontChoice.valueOf(o.optString("font")) }.getOrDefault(FontChoice.Site),
             textZoom = o.optInt("textZoom", 100),
+            textCase = runCatching { TextCase.valueOf(o.optString("textCase")) }.getOrDefault(TextCase.Site),
+            background = color(o.optString("bg")),
+            textColor = color(o.optString("fg")),
+            linkColor = color(o.optString("link")),
+            cookies = o.optBoolean("cookies"),
         )
+
+        private val HEX = Regex("^#[0-9a-fA-F]{6}$")
+        private fun color(s: String) = if (HEX.matches(s)) s else ""
     }
 }
 
@@ -77,6 +98,13 @@ class SiteRules(context: Context, private val scope: CoroutineScope) {
     private var saveJob: Job? = null
 
     fun of(host: String?): SiteRule = host?.let { all[key(it)] } ?: SiteRule()
+
+    /** Allowing cookies on example.com also covers its subdomains, where its sign-in page often lives. */
+    fun cookiesAllowed(host: String?): Boolean =
+        host != null && Hosts.suffixes(key(host)).any { all[it]?.cookies == true }
+
+    /** The rule for [host], or failing that for the nearest parent domain that has one. */
+    fun nearest(host: String?): SiteRule? = host?.let { h -> Hosts.suffixes(key(h)).firstNotNullOfOrNull { all[it] } }
 
     fun update(host: String, change: (SiteRule) -> SiteRule) {
         val k = key(host)

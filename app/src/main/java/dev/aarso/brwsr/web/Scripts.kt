@@ -16,17 +16,26 @@ class Scripts(context: Context) {
     private var lowlyFor: FilterEngine? = null
     private var lowlyCss = ""
 
-    /** The document-start script: every site's rules + the always-on cosmetic CSS. */
-    fun page(token: String, settings: Settings, rules: Map<String, SiteRule>, engine: FilterEngine): String {
-        val sites = JSONObject()
-        rules.forEach { (host, r) -> sites.put(host, r.toPageJson()) }
+    val reader: String = context.assets.open("js/reader.js").bufferedReader().readText()
+
+    /**
+     * The document-start script for every page: the switches and the always-on cosmetic CSS. It
+     * runs inside pages we don't trust, so it holds nothing about any site (see [siteRule]).
+     */
+    fun page(token: String, settings: Settings, engine: FilterEngine): String {
         val cfg = JSONObject()
-            .put("sites", sites)
             .put("cosmetic", settings.adblock && settings.cosmetic)
             .put("lowly", lowly(engine))
             .put("globalCss", settings.globalCss)
             .put("gpc", settings.sendGpc)
         return page.replace("__CFG__", cfg.toString()).replace("__TOKEN__", token)
+    }
+
+    /** One site's rule. Registered to run on that site's own origins only. */
+    fun siteRule(rule: SiteRule): String = buildString {
+        append("(function(){var r=").append(rule.toPageJson())
+        append(";if(window.__brwsr&&window.__brwsr.setRule)window.__brwsr.setRule(r);")
+        append("else Object.defineProperty(window,'__brwsrRule',{value:r,configurable:true,enumerable:false});})();")
     }
 
     fun zappr(token: String): String = zappr.replace("__TOKEN__", token)
@@ -55,6 +64,10 @@ class Scripts(context: Context) {
             if (hideImages) put("hideImages", true)
             if (adblockOff) put("adblockOff", true)
             font.css?.let { put("font", it) }
+            textCase.css?.let { put("textCase", it) }
+            if (background.isNotEmpty()) put("bg", background)
+            if (textColor.isNotEmpty()) put("fg", textColor)
+            if (linkColor.isNotEmpty()) put("link", linkColor)
         }
 
         /** evaluateJavascript hands back JSON; unwrap a returned string (or null). */

@@ -24,6 +24,8 @@ class History(context: Context, private val scope: CoroutineScope) {
 
     fun entries(): List<OmniEntry> = pages.values.toList()
 
+    fun titleOf(url: String): String = pages[OmniIndex.key(url)]?.title.orEmpty()
+
     fun record(url: String, title: String?, now: Long = System.currentTimeMillis()) {
         if (!url.startsWith("http")) return
         val k = OmniIndex.key(url)

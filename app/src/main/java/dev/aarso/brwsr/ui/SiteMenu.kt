@@ -17,7 +17,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
@@ -28,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,13 +45,16 @@ fun SiteMenu(
     onBack: () -> Unit,
     onForward: () -> Unit,
     onReload: () -> Unit,
-    onHome: () -> Unit,
     onShare: () -> Unit,
     onTabs: () -> Unit,
     onDesktop: (Boolean) -> Unit,
     onAdblock: (Boolean) -> Unit,
     onJs: (Boolean) -> Unit,
     onNakd: (now: Boolean, always: Boolean) -> Unit,
+    cookiesAllowed: Boolean,
+    rejectsCookies: Boolean,
+    onCookies: (Boolean) -> Unit,
+    onRead: (Boolean) -> Unit,
     onZappr: () -> Unit,
     onCustomize: () -> Unit,
     onPin: () -> Unit,
@@ -62,12 +66,11 @@ fun SiteMenu(
             Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            NavIcon(Icons.Filled.ArrowBack, enabled = tab?.canGoBack == true || tab?.landing == true && tab.url != null, onBack)
-            NavIcon(Icons.Filled.ArrowForward, enabled = tab?.canGoForward == true, onForward)
-            NavIcon(Icons.Filled.Refresh, enabled = onPage, onReload)
-            NavIcon(Icons.Filled.Home, enabled = true, onHome)
+            NavIcon(Icons.Filled.ArrowBack, "Back", enabled = tab?.canGoBack == true || tab?.landing == true && tab.url != null, onBack)
+            NavIcon(Icons.Filled.ArrowForward, "Forward", enabled = tab?.canGoForward == true, onForward)
+            NavIcon(Icons.Filled.Refresh, "Reload", enabled = onPage, onReload)
             TabsCount(tabCount, onTabs)
-            NavIcon(Icons.Filled.Share, enabled = onPage, onShare)
+            NavIcon(Icons.Filled.Share, "Share", enabled = onPage, onShare)
         }
         Column(Modifier.verticalScroll(rememberScrollState())) {
             if (onPage) {
@@ -77,8 +80,12 @@ fun SiteMenu(
                     color = Ink.TextDim, fontSize = 12.sp, fontWeight = FontWeight.Medium,
                     modifier = Modifier.padding(start = 18.dp, top = 6.dp),
                 )
+                MenuRow(
+                    if (tab.reading) "Leave read mode" else "Read mode",
+                    detail = if (tab.reading) null else "Only the article", onClick = { onRead(!tab.reading) },
+                )
                 MenuRow("Zappr", detail = "Tap or search elements to zap", onClick = onZappr)
-                MenuRow("Customize", detail = "Site CSS, dark, fonts, zapped elements", onClick = onCustomize)
+                MenuRow("Customize", detail = "Colours, fonts, size, case, zapped elements, CSS", onClick = onCustomize)
                 MenuRow(
                     "Nakd", detail = if (rule.nakd) "Always stripped here" else "Strip this page of its CSS",
                     onClick = { onNakd(!(tab.nakdNow || rule.nakd), false) },
@@ -97,6 +104,11 @@ fun SiteMenu(
                     detail = if (tab.blocked > 0) "${tab.blocked} blocked on this page" else null,
                     onChange = onAdblock,
                 )
+                if (rejectsCookies) ToggleRow(
+                    "Allow cookies", cookiesAllowed,
+                    detail = if (cookiesAllowed) "This site can remember you" else "Refused. Turn on to sign in here",
+                    onChange = onCookies,
+                )
                 ToggleRow("JavaScript", !rule.jsOff, onChange = onJs)
                 MenuRow("Pin to landing", onClick = onPin)
             }
@@ -106,16 +118,20 @@ fun SiteMenu(
 }
 
 @Composable
-private fun NavIcon(icon: ImageVector, enabled: Boolean, onClick: () -> Unit) {
+private fun NavIcon(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.size(46.dp).clip(CircleShape).clickable(enabled = enabled, onClick = onClick).alpha(if (enabled) 1f else .3f),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, tint = Ink.Text) }
+    ) { Icon(icon, label, tint = Ink.Text) }
 }
 
 @Composable
 private fun TabsCount(n: Int, onClick: () -> Unit) {
-    Box(Modifier.size(46.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(
+        Modifier.size(46.dp).clip(CircleShape).clickable(onClickLabel = "Show open pages", onClick = onClick)
+            .semantics { contentDescription = "$n open" },
+        contentAlignment = Alignment.Center,
+    ) {
         Box(
             Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)).background(Ink.Groove)
                 .padding(1.dp),

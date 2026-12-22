@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A browser has to be able to open http pages: routers, local servers and the last sites without
+     https. brwsr itself tries https first and shows a warning before it falls back (NavPolicy,
+     PageProblem). Everything the app fetches for itself is https by address.
+     Only the system's certificate authorities are trusted, which is the default. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

@@ -22,6 +22,29 @@ class CoreTest {
         assertEquals("", UrlInput.resolve("   ", ddg))
     }
 
+    @Test fun typedCodeAndFilesAreSearchedForNotRun() {
+        for (t in listOf("javascript:alert(1)", "file:///sdcard/a.html", "data:text/html,hi", "content://x/1", "intent://x")) {
+            assertTrue(t, UrlInput.resolve(t, ddg).startsWith("https://duckduckgo.com/?q="))
+        }
+        assertEquals("about:blank", UrlInput.resolve("about:blank", ddg))
+    }
+
+    @Test fun otherAppsCanOnlyHandOverWebAddresses() {
+        assertEquals("https://x.org/a", UrlInput.fromOutside("Look at this: https://x.org/a.", ddg))
+        assertEquals("https://example.com", UrlInput.fromOutside("example.com", ddg))
+        assertEquals("https://duckduckgo.com/?q=two+words", UrlInput.fromOutside("two words", ddg))
+        for (t in listOf("javascript:alert(1)", "file:///data/data/dev.aarso.brwsr/files/history.json", "about:blank")) {
+            assertTrue(t, UrlInput.fromOutside(t, ddg).startsWith("https://duckduckgo.com/?q="))
+        }
+        assertEquals("", UrlInput.fromOutside("  ", ddg))
+    }
+
+    @Test fun onlyAGuessedSchemeCountsAsGuessed() {
+        assertTrue(UrlInput.schemeWasGuessed("example.com", UrlInput.resolve("example.com", ddg)))
+        assertTrue(!UrlInput.schemeWasGuessed("https://example.com", UrlInput.resolve("https://example.com", ddg)))
+        assertTrue(!UrlInput.schemeWasGuessed("two words", UrlInput.resolve("two words", ddg)))
+    }
+
     @Test fun hosts() {
         assertEquals("example.co.uk", Hosts.registrable("a.b.example.co.uk"))
         assertEquals("example.com", Hosts.registrable("cdn.example.com"))
@@ -109,6 +132,32 @@ class CoreTest {
         assertTrue(!OrbPull.armed(500f, false))
         assertEquals(OrbPull.MAX_OFFSET_DP, OrbPull.offset(1000f, true), 0.001f)
         assertEquals(OrbPull.DISABLED_MAX_DP, OrbPull.offset(1000f, false), 0.001f)
+    }
+
+    @Test fun orbPullsDoWhatTheyShould() {
+        assertEquals(OrbAction.Back, OrbActions.of(PullDir.Left, canGoBack = true))
+        assertEquals(OrbAction.Wall, OrbActions.of(PullDir.Left, canGoBack = false))
+        assertEquals(OrbAction.Forward, OrbActions.of(PullDir.Right, canGoBack = true))
+        assertEquals(OrbAction.Reload, OrbActions.of(PullDir.Down, canGoBack = true))
+        assertEquals(OrbAction.Share, OrbActions.of(PullDir.Up, canGoBack = true))
+        assertTrue(!OrbActions.enabled(PullDir.Right, onPage = true, canGoForward = false))
+        assertTrue(OrbActions.enabled(PullDir.Right, onPage = true, canGoForward = true))
+        PullDir.entries.forEach { assertTrue(!OrbActions.enabled(it, onPage = false, canGoForward = true)) }
+    }
+
+    @Test fun everyPullCanBeReachedInEveryCornerAtEveryInset() {
+        val orb = 54f
+        for (c in Corner.entries) for (d in PullDir.entries) {
+            var inset = OrbMargins.MIN_DP
+            while (inset <= OrbMargins.MAX_DP) {
+                val arm = OrbPull.armDistance(d, c, inset, orb)
+                val towardEdge = (d == PullDir.Right && c.isRight) || (d == PullDir.Left && !c.isRight) ||
+                    (d == PullDir.Down && c.isBottom) || (d == PullDir.Up && !c.isBottom)
+                if (towardEdge) assertTrue("$c $d $inset", arm < inset + orb / 2f) else assertEquals(OrbPull.ARM_DP, arm, 0f)
+                assertTrue(arm > 30f) // never so short that a nudge fires it
+                inset += 4f
+            }
+        }
     }
 
     @Test fun orbInsetIsOneSymmetricValue() {

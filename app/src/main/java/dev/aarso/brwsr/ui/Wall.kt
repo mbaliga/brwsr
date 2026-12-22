@@ -100,8 +100,9 @@ data class WallItem(
 data class CardAction(val label: String, val run: () -> Unit)
 
 /**
- * The landing: Top Sites as a wall of page thumbnails, in the user's chosen arrangement.
- * Also reused for the tab switcher ([onClose] non-null shows a close mark on each card).
+ * The landing: every open page on one wall, or, with nothing open, the sites visited most.
+ * [cols] set = the flush photo-style grid, edge to edge, pinched to change its density.
+ * [onClose] set = each card can be closed.
  */
 @Composable
 fun WallView(
@@ -314,7 +315,7 @@ private fun Card(
                 Modifier.align(Alignment.TopEnd).offset(if (flush) (-6).dp else 6.dp, if (flush) 6.dp else (-6).dp).size(26.dp).clip(CircleShape)
                     .background(Ink.SurfaceHigh).border(1.dp, Ink.Rim, CircleShape).clickable { onClose(item) },
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Filled.Close, null, tint = Ink.Text, modifier = Modifier.size(14.dp)) }
+            ) { Icon(Icons.Filled.Close, "Close ${item.title}", tint = Ink.Text, modifier = Modifier.size(14.dp)) }
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             actions(item).forEach { a ->
