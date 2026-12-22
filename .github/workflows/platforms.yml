@@ -16,27 +16,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  core:
-    name: Core (shared cases)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build and test
-        run: |
-          cmake -S platforms/core -B build/core -DCMAKE_BUILD_TYPE=Release
-          cmake --build build/core -j"$(nproc)"
-          ctest --test-dir build/core --output-on-failure
-      - name: With today's real lists (speed, and that they still parse)
-        continue-on-error: true
-        run: |
-          mkdir lists && cd lists
-          for u in easylist.to/easylist/easylist.txt easylist.to/easylist/easyprivacy.txt ublockorigin.github.io/uAssets/filters/filters.txt ublockorigin.github.io/uAssets/filters/privacy.txt secure.fanboy.co.nz/fanboy-annoyance.txt adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt raw.githubusercontent.com/StevenBlack/hosts/master/hosts; do curl -sSfL -m 60 "https://$u" -o "$(basename $(dirname $u))-$(basename $u)"; done
-          ls -l
-          /usr/bin/time -f '%M KB at most' ../build/core/test_core ../fixtures ../app/src/main/assets/filters/builtin.txt *
-
   linux:
-    name: Linux (Qt ${{ matrix.qt }})
+    name: ${{ matrix.qt == 6 && 'Linux, Qt 6, and the .deb' || 'Linux, Qt 5.15, and the core' }}
     strategy:
       fail-fast: false
       matrix:
@@ -53,6 +34,20 @@ jobs:
       LIBGL_ALWAYS_SOFTWARE: "1"
     steps:
       - uses: actions/checkout@v4
+      - name: The core, on its own
+        if: matrix.qt == 5
+        run: |
+          cmake -S platforms/core -B build/core -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/core -j"$(nproc)"
+          ctest --test-dir build/core --output-on-failure
+      - name: With today's real lists (speed, and that they still parse)
+        if: matrix.qt == 5
+        continue-on-error: true
+        run: |
+          mkdir lists && cd lists
+          for u in easylist.to/easylist/easylist.txt easylist.to/easylist/easyprivacy.txt ublockorigin.github.io/uAssets/filters/filters.txt ublockorigin.github.io/uAssets/filters/privacy.txt secure.fanboy.co.nz/fanboy-annoyance.txt adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt raw.githubusercontent.com/StevenBlack/hosts/master/hosts; do curl -sSfL -m 60 "https://$u" -o "$(basename $(dirname $u))-$(basename $u)"; done
+          ls -l
+          /usr/bin/time -f '%M KB at most' ../build/core/test_core ../fixtures ../app/src/main/assets/filters/builtin.txt *
       - name: Qt ${{ matrix.qt }}
         run: |
           sudo apt-get update -qq
@@ -71,17 +66,10 @@ jobs:
           BRWSR_PICTURES: ${{ runner.temp }}
         run: xvfb-run -a -s "-screen 0 1280x900x24" build/qt/test_app 2>&1 | grep -vE 'libva|dbus|MESA|gpu_|ERROR:' 
         shell: bash -o pipefail {0}
-
-  deb:
-    name: .deb, installed and started (Ubuntu 26.04)
-    runs-on: ubuntu-26.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build
+      - name: The .deb
+        if: matrix.qt == 6
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends cmake g++ xvfb xdotool libgl1-mesa-dri desktop-file-utils appstream qt6-base-dev qt6-declarative-dev qt6-webengine-dev >/dev/null
+          sudo apt-get install -y --no-install-recommends xdotool appstream >/dev/null
           cmake -S platforms/qt -B build/deb -DBRWSR_QT=6
           cmake --build build/deb -j"$(nproc)" >/dev/null
           (cd build/deb && cpack)
@@ -91,6 +79,7 @@ jobs:
           desktop-file-validate platforms/qt/packaging/brwsr.desktop
           appstreamcli validate --no-net build/deb/*.metainfo.xml
       - name: Install it as a person would, and start it
+        if: matrix.qt == 6
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: |
@@ -106,19 +95,16 @@ jobs:
             grep -iE "is not installed|Cannot assign|TypeError|ReferenceError|no usable sandbox" run.log && exit 1
             kill $pid'
       - uses: actions/upload-artifact@v4
+        if: matrix.qt == 6
         with:
           name: brwsr-linux-deb
           path: build/deb/*.deb
           retention-days: 14
 
   click:
-    name: Ubuntu Touch click (${{ matrix.arch }})
+    name: Ubuntu Touch click (arm64)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        arch: [arm64, amd64]
     steps:
       - uses: actions/checkout@v4
       - name: Clickable
@@ -129,18 +115,18 @@ jobs:
           bash platforms/click/podman-rootful-shim.sh "$RUNNER_TEMP/shim"
           echo "$RUNNER_TEMP/shim" >> "$GITHUB_PATH"
       - name: Build
-        run: clickable build --config platforms/click/clickable.yaml --arch ${{ matrix.arch }} --non-interactive --skip-review --output "$GITHUB_WORKSPACE/dist"
+        run: clickable build --config platforms/click/clickable.yaml --arch arm64 --non-interactive --skip-review --output "$GITHUB_WORKSPACE/dist"
       - name: Look inside
         run: |
           ls -l dist
           mkdir x && cd x && ar x ../dist/*.click && tar xf data.tar.* && find . -type f | xargs ls -l
-          file brwsr | grep -q "${{ matrix.arch == 'arm64' && 'aarch64' || 'x86-64' }}"
+          file brwsr | grep -q "aarch64"
           cat brwsr.apparmor
       - name: Review (as the OpenStore does)
-        run: clickable review --config platforms/click/clickable.yaml --arch ${{ matrix.arch }} --non-interactive "$(ls "$GITHUB_WORKSPACE"/dist/*.click)"
+        run: clickable review --config platforms/click/clickable.yaml --arch arm64 --non-interactive "$(ls "$GITHUB_WORKSPACE"/dist/*.click)"
       - uses: actions/upload-artifact@v4
         with:
-          name: brwsr-ubuntu-touch-${{ matrix.arch }}
+          name: brwsr-ubuntu-touch-arm64
           path: dist/*.click
           retention-days: 14
 

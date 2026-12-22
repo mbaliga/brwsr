@@ -5,7 +5,7 @@ with nothing on it but the orb, cookies refused until you allow a site, ads and 
 
 | Platform | Engine | Code | Made by CI |
 |---|---|---|---|
-| Ubuntu Touch 24.04 | Qt WebEngine 5.15 | `qt/`, `click/` | `.click`, arm64 and amd64, reviewed |
+| Ubuntu Touch 24.04 | Qt WebEngine 5.15 | `qt/`, `click/` | `.click` for arm64, reviewed |
 | Linux | Qt WebEngine 6 (or 5.15) | `qt/` | `.deb` for Ubuntu 26.04, installed and started |
 | Windows | Qt WebEngine 6 | `qt/` | Installer, **unsigned** |
 | macOS | Qt WebEngine 6 | `qt/` | Disk image, **unsigned** |
