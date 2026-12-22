@@ -1,0 +1,25 @@
+name: Platforms
+on:
+  push:
+    branches: [claude/brwsr-platforms]
+jobs:
+  probe:
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-24.04, qt: 5, pk: "qtwebengine5-dev qml-module-qtwebengine qtdeclarative5-dev" }
+          - { os: ubuntu-26.04, qt: 6, pk: "qt6-webengine-dev qml6-module-qtwebengine qt6-declarative-dev" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: |
+          sudo apt-get update -qq; sudo apt-get install -y --no-install-recommends ${{ matrix.pk }} >/dev/null
+          apt-cache policy qtwebengine5-dev qt6-webengine-dev | grep -E 'dev|Installed'
+          H=$(find /usr/include -iname 'qquickwebengineprofile.h' | head -1); echo $H; sed -n '40,200p' $H
+          H=$(find /usr/include -iname 'qwebengineurlrequestinfo.h' | head -1); sed -n '40,200p' $H
+          H=$(find /usr/include -iname 'qwebenginecookiestore.h' | head -1); sed -n '40,140p' $H
+          Q=$(find /usr/lib -path '*QtWebEngine/plugins.qmltypes' -o -path '*QtWebEngine/plugins.qmltypes' | head -1); echo "$Q"; wc -l $Q
+          find /usr/lib -path '*QtWebEngine*' | head -40
+          Q=$(find /usr/lib -path '*QtWebEngine/plugin*.qmltypes' | head -1)
+          grep -vE '^\s*(Parameter|isPointer|revision|prototype)' $Q | tr -s ' ' | head -1500
+          apt-cache depends qml-module-qtwebengine qml6-module-qtwebengine 2>/dev/null
+          apt-cache search 'qml6?-module' | sort | head -150
