@@ -216,10 +216,11 @@ jobs:
           # Only what was installed may be used, not the Qt this job built with.
           $env:PATH = "C:\Windows\System32;C:\Windows"
           $env:QT_PLUGIN_PATH = $null; $env:QML2_IMPORT_PATH = $null
-          $p = Start-Process $exe -ArgumentList '--no-list-updates' -PassThru
+          $env:QT_FORCE_STDERR_LOGGING = 1
+          $p = Start-Process $exe -ArgumentList '--no-list-updates' -PassThru -RedirectStandardError said.txt
           foreach ($i in 1..60) { Start-Sleep 1; $p.Refresh(); if ($p.MainWindowTitle) { break } }
           "window: '$($p.MainWindowTitle)'"
-          if ($p.HasExited -or -not $p.MainWindowTitle) { exit 1 }
+          if ($p.HasExited -or -not $p.MainWindowTitle) { Get-Content said.txt; exit 1 }
           Start-Process $exe -ArgumentList 'http://localhost:9/' -Wait
           Start-Sleep 5
           if (-not (Get-Process QtWebEngineProcess -ErrorAction SilentlyContinue)) { "no engine process"; exit 1 }
@@ -228,12 +229,12 @@ jobs:
       - name: The app, driven by clicks and keys
         if: ${{ !cancelled() }}
         shell: pwsh
-        env:
-          QT_OPENGL: software
         run: |
           $env:PATH = "$env:QT_ROOT_DIR\bin;C:\Program Files\Git\usr\bin;$env:PATH"
-          build\qt\Release\test_app.exe 2>&1 | Select-String -NotMatch 'ERROR:'
-          exit $LASTEXITCODE
+          build\qt\Release\test_app.exe -o results.txt,txt
+          $code = $LASTEXITCODE
+          Get-Content results.txt
+          exit $code
       - uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
