@@ -38,7 +38,9 @@ public:
     long long asLong(long long def = 0) const;
     std::string asString(const std::string& def = {}) const { return type_ == Type::String ? str_ : def; }
 
-    const std::vector<Json>& items() const { return items_; }
+    const std::vector<Json>& items() const& { return items_; }
+    /** Of a temporary they are handed over: a loop over Json::parse(…).items() would read freed memory otherwise. */
+    std::vector<Json> items() && { return std::move(items_); }
     void push(Json v) { items_.push_back(std::move(v)); }
 
     /** Object members keep the order they were written in. */

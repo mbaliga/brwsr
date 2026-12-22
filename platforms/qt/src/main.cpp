@@ -16,6 +16,8 @@
 #include <QtWebEngine/qtwebengineglobal.h>
 #endif
 
+#include <cstdio>
+
 #include "shell.h"
 
 namespace {
@@ -55,6 +57,8 @@ bool handedOver(const QString& name, const QString& text) {
 }  // namespace
 
 int main(int argc, char** argv) {
+    // Answered without a screen to draw on.
+    if (argc == 2 && (!qstrcmp(argv[1], "--version") || !qstrcmp(argv[1], "-v"))) { std::printf("brwsr %s\n", BRWSR_VERSION); return 0; }
 #ifdef BRWSR_CLICK
     // The phone says how big a finger is; from here on one unit is one dp, for the page as well.
     bool ok = false;

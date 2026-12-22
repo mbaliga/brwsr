@@ -228,14 +228,14 @@ private slots:
         QVERIFY(loaded(kSite + QStringLiteral("/two")));
         QTRY_COMPARE(page()->property("canGoForward").toBool(), true);
         QTest::qWait(400);
-        drag({60, 0});
+        drag({74, 0});
         QVERIFY(loaded(kSite + QStringLiteral("/three")));
         QTest::qWait(400);
         drag({0, -90});
         QTRY_COMPARE(QGuiApplication::clipboard()->text(), kSite + QStringLiteral("/three"));
         inPage(QStringLiteral("window.mark=1"));
         QTest::qWait(400);
-        drag({0, 60});
+        drag({0, 74});
         QTRY_COMPARE_WITH_TIMEOUT(inPage(QStringLiteral("typeof mark")).toString(), QStringLiteral("undefined"), 15000);
     }
 
