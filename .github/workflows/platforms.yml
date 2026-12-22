@@ -180,9 +180,11 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      # 6.10, not 6.11: aqtinstall 3.3 cannot find 6.11 for Windows, whose download
+      # folders are laid out differently. It is also the version the Linux job tests.
       - uses: jurplel/install-qt-action@v4
         with:
-          version: "6.11.*"
+          version: "6.10.*"
           arch: win64_msvc2022_64
           modules: qtwebengine qtwebchannel qtpositioning
           cache: true
@@ -247,7 +249,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: jurplel/install-qt-action@v4
         with:
-          version: "6.11.*"
+          version: "6.10.*"
           modules: qtwebengine qtwebchannel qtpositioning
           cache: true
       - name: Build
