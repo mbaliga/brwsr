@@ -47,7 +47,7 @@ FocusScope {
     Rectangle {
         anchors.fill: parent
         // Dark where there are words to read; the page shows only at the far edge, and not behind a menu.
-        readonly property color far: pill.mode === "address" || pill.mode === "" ? "#8C060506" : "#F2060506"
+        property color far: pill.mode === "address" || pill.mode === "" ? "#8C060506" : "#F2060506"
         Behavior on far { ColorAnimation { duration: 160 } }
         id: dark
         gradient: Gradient {
