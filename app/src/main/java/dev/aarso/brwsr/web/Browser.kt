@@ -338,7 +338,7 @@ class Browser(
 
     fun openUrls(): List<String> = tabs.mapNotNull { it.url }
 
-    /** The app left the screen: every page stops its timers and sound, not only the one in front. */
+    /** The app left the screen: every page is paused, not only the one in front. */
     fun pause() {
         tabs.forEach { it.webViewOrNull?.onPause() }
         if (settings.rejectCookies) gate.sweep(uninvited())
@@ -550,7 +550,7 @@ class Browser(
             t.pageScripts.clear()
             runCatching { WebViewCompat.addDocumentStartJavaScript(wv, src, setOf("*")) }.getOrNull()?.let(t.pageScripts::add)
             // Each site's rule goes only to that site, so no page can read off the others.
-            rules.all.forEach { (host, rule) ->
+            rules.changingPages().forEach { (host, rule) ->
                 val origins = SiteOrigins.of(host)
                 if (origins.isNotEmpty()) {
                     runCatching { WebViewCompat.addDocumentStartJavaScript(wv, scripts.siteRule(rule), origins) }
@@ -567,7 +567,7 @@ class Browser(
 
     /** The rule for the page that is showing, for WebViews or ports the registered scripts can't cover. */
     private fun pushRule(t: Tab, wv: WebView) {
-        wv.evaluateJavascript(scripts.siteRule(rules.nearest(t.pageHost) ?: SiteRule()), null)
+        wv.evaluateJavascript(scripts.siteRule(rules.forPage(t.pageHost)), null)
     }
 
     private fun applyDesktop(t: Tab, on: Boolean) {

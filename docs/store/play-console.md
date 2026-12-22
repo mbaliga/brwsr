@@ -54,7 +54,7 @@ If you switch suggestions off by default, the first answer is still Yes: the fea
 |---|---|
 | `INTERNET` | Pages, filter lists, suggestions |
 | `ACCESS_NETWORK_STATE` | WebView tells pages whether the phone is online |
-| `WRITE_EXTERNAL_STORAGE`, up to Android 9 | Saving downloads |
+| `WRITE_EXTERNAL_STORAGE`, up to Android 9 | Saving downloads. Android adds the matching read permission by itself |
 
 No permission needs a declaration form. The signed-release workflow prints the list from the
 built APK in its summary; it also shows one that AndroidX adds, ending in

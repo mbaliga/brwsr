@@ -52,6 +52,9 @@ data class SiteRule(
 ) {
     val isEmpty get() = this == SiteRule()
 
+    /** Whether the page itself has to know: some switches (cookies, desktop…) only matter outside it. */
+    val changesPage get() = copy(cookies = false, desktop = false, jsOff = false, textZoom = 100) != SiteRule()
+
     fun toJson(): JSONObject = JSONObject().apply {
         put("zaps", JSONArray(zaps))
         put("textZaps", JSONArray(textZaps.map { JSONObject().put("t", it.text).put("u", it.up) }))
@@ -103,8 +106,13 @@ class SiteRules(context: Context, private val scope: CoroutineScope) {
     fun cookiesAllowed(host: String?): Boolean =
         host != null && Hosts.suffixes(key(host)).any { all[it]?.cookies == true }
 
-    /** The rule for [host], or failing that for the nearest parent domain that has one. */
-    fun nearest(host: String?): SiteRule? = host?.let { h -> Hosts.suffixes(key(h)).firstNotNullOfOrNull { all[it] } }
+    /** What to do to a page on [host]: its own changes, or failing that its nearest parent domain's. */
+    fun forPage(host: String?): SiteRule =
+        host?.let { h -> Hosts.suffixes(key(h)).firstNotNullOfOrNull { s -> all[s]?.takeIf { it.changesPage } } } ?: SiteRule()
+
+    /** Every site whose pages are changed, parents before their subdomains so the closest match wins. */
+    fun changingPages(): List<Pair<String, SiteRule>> =
+        all.entries.filter { it.value.changesPage }.sortedBy { it.key.length }.map { it.key to it.value }
 
     fun update(host: String, change: (SiteRule) -> SiteRule) {
         val k = key(host)
