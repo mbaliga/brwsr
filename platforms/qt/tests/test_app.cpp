@@ -71,10 +71,12 @@ class TestApp : public QObject {
         return QTest::qWaitFor([&] { return answer_.got; }, 8000) ? answer_.value : QVariant();
     }
     bool loaded(const QString& url, int ms = 20000) {
-        return QTest::qWaitFor([&] {
+        const bool ok = QTest::qWaitFor([&] {
             QObject* p = page();
-            return p && p->property("url").toString() == url && p->property("progress").toInt() == 100 && !p->property("problem").isValid() && p->property("title").toString() != QString();
+            return p && p->property("url").toString() == url && p->property("progress").toInt() == 100 && eval(QStringLiteral("current.problem === null")).toBool() && !p->property("title").toString().isEmpty();
         }, ms);
+        if (!ok && page()) qWarning().noquote() << "waited for" << url << "but have" << eval(QStringLiteral("JSON.stringify([current.url, current.title, current.progress, current.problem])")).toString();
+        return ok;
     }
     bool problem(const QString& kind, int ms = 20000) {
         return QTest::qWaitFor([&] { return eval(QStringLiteral("current && current.problem ? current.problem.kind : ''")).toString() == kind; }, ms);
