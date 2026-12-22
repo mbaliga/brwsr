@@ -1,4 +1,4 @@
-# Built from the repository root, because the app uses the Android app's scripts and lists as they are:
+# Run from the repository root (root_dir is taken from there), because the app uses the Android app's scripts and lists as they are:
 #   clickable build --config platforms/click/clickable.yaml --arch arm64
 clickable_minimum_required: 8.0.0
 builder: cmake
@@ -6,7 +6,7 @@ builder: cmake
 # only this line and the two packages below changed.
 framework: ubuntu-touch-24.04-1.x
 kill: brwsr
-root_dir: ../..
+root_dir: .
 src_dir: ${ROOT}/platforms/qt
 build_dir: ${ROOT}/build/${ARCH_TRIPLET}/click
 dependencies_target:
