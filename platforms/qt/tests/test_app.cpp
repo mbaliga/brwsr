@@ -82,7 +82,7 @@ class TestApp : public QObject {
         return QTest::qWaitFor([&] { return eval(QStringLiteral("current && current.problem ? current.problem.kind : ''")).toString() == kind; }, ms);
     }
     QPoint centre(QQuickItem* i) { return i->mapToScene(QPointF(i->width() / 2, i->height() / 2)).toPoint(); }
-    void click(QQuickItem* i) { QTest::mouseClick(win_, Qt::LeftButton, Qt::NoModifier, centre(i)); }
+    void click(QQuickItem* i) { QVERIFY2(i, "nothing there to click"); QTest::mouseClick(win_, Qt::LeftButton, Qt::NoModifier, centre(i)); }
     void drag(QPoint by) {
         const QPoint a = centre(item("orb"));
         QTest::mousePress(win_, Qt::LeftButton, Qt::NoModifier, a);
@@ -109,8 +109,8 @@ class TestApp : public QObject {
     }
     /** Prints a small picture into the log when asked to: files can't be fetched from a run, its log can. */
     void picture(const char* name) {
+        QTest::qWait(700);   // always, so a run without pictures has the same rhythm as one with
         if (qEnvironmentVariableIsEmpty("BRWSR_PICTURES")) return;
-        QTest::qWait(700);
         const QImage i = win_->grabWindow();
         i.save(qEnvironmentVariable("BRWSR_PICTURES") + QLatin1Char('/') + QLatin1String(name) + QStringLiteral(".png"));
         QByteArray b;
