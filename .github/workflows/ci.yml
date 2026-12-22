@@ -44,7 +44,7 @@ jobs:
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
           sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
-      - name: Unit tests (filter engine, URL input, geometry)
+      - name: Unit tests (blocking, addresses, link safety, suggestions, orb, wall)
         run: ./gradlew --no-daemon :app:testDebugUnitTest
 
       - name: Injected script tests (headless Chromium)
