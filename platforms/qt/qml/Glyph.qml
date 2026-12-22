@@ -30,6 +30,7 @@ Canvas {
         case "Down": line([4.5, 7.5, 10, 13, 15.5, 7.5]); break;
         case "Check": line([4, 10.5, 8.2, 14.6, 16, 5.8]); break;
         case "Search": c.beginPath(); c.arc(8.8, 8.8, 5.2, 0, Math.PI * 2); c.stroke(); line([12.8, 12.8, 16.6, 16.6]); break;
+        case "Clock": c.beginPath(); c.arc(10, 10, 7.2, 0, Math.PI * 2); c.stroke(); line([10, 5.8, 10, 10.4, 13, 12.2]); break;
         case "Dots": for (var i = 0; i < 3; i++) { c.beginPath(); c.arc(10, 4.5 + i * 5.5, 1.6, 0, Math.PI * 2); c.fill(); } break;
         }
     }

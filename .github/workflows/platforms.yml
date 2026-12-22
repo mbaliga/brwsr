@@ -27,6 +27,13 @@ jobs:
           cmake -S platforms/core -B build/core -DCMAKE_BUILD_TYPE=Release
           cmake --build build/core -j"$(nproc)"
           ctest --test-dir build/core --output-on-failure
+      - name: With today's real lists (speed, and that they still parse)
+        continue-on-error: true
+        run: |
+          mkdir lists && cd lists
+          for u in easylist.to/easylist/easylist.txt easylist.to/easylist/easyprivacy.txt ublockorigin.github.io/uAssets/filters/filters.txt ublockorigin.github.io/uAssets/filters/privacy.txt secure.fanboy.co.nz/fanboy-annoyance.txt adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt raw.githubusercontent.com/StevenBlack/hosts/master/hosts; do curl -sSfL -m 60 "https://$u" -o "$(basename $(dirname $u))-$(basename $u)"; done
+          ls -l
+          /usr/bin/time -f '%M KB at most' ../build/core/test_core ../fixtures ../app/src/main/assets/filters/builtin.txt *
 
   linux:
     name: Linux (Qt ${{ matrix.qt }})
@@ -54,6 +61,11 @@ jobs:
         run: |
           cmake -S platforms/qt -B build/qt -DBRWSR_QT=${{ matrix.qt }} -DBRWSR_TESTS=ON
           cmake --build build/qt -j"$(nproc)" 2>&1 | grep -vE '^\[ *[0-9]+%\] (Building|Automatic|Generating|Built)'
+      - name: Ubuntu Touch's own QML parts
+        if: matrix.qt == 5
+        run: |
+          sudo apt-get install -y --no-install-recommends qml-module-lomiri-components qml-module-lomiri-content >/dev/null
+          echo "BRWSR_HUB=$PWD/platforms/qt/qml/Hub.qml" >> "$GITHUB_ENV"
       - name: The app, driven by clicks and keys
         env:
           BRWSR_PICTURES: ${{ runner.temp }}
@@ -149,6 +161,10 @@ jobs:
           xcodebuild build-for-testing -project platforms/apple/brwsr.xcodeproj -scheme brwsr -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E 'error|warning: [^D]|BUILD|\*\*' | sort -u | head -80
       - name: Test on an iPhone
         run: |
+          # Today's real lists, to see that WebKit takes every rule made from them.
+          mkdir -p "$RUNNER_TEMP/lists"
+          for u in easylist.to/easylist/easylist.txt easylist.to/easylist/easyprivacy.txt ublockorigin.github.io/uAssets/filters/filters.txt ublockorigin.github.io/uAssets/filters/privacy.txt secure.fanboy.co.nz/fanboy-annoyance.txt; do curl -sSfL -m 60 "https://$u" -o "$RUNNER_TEMP/lists/$(basename $(dirname $u))-$(basename $u)" || true; done
+          export TEST_RUNNER_BRWSR_LISTS="$RUNNER_TEMP/lists"
           python3 platforms/qt/tests/site.py 18080 18443 > site.log 2>&1 &
           sleep 3; cat site.log
           dev=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone') and 'SE' not in x['name']][-1])")

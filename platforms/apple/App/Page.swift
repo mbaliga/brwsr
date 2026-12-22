@@ -104,7 +104,7 @@ final class Page: NSObject, Identifiable {
     private func block(for address: String) {
         guard let u = web?.configuration.userContentController else { return }
         u.removeAllContentRuleLists()
-        if browser.core.adblock(on: BRCore.host(of: address)) { browser.lists.compiled.forEach(u.add) }
+        if browser.core.adblock(on: BRCore.host(of: address)) { for l in browser.lists.compiled { u.add(l) } }
         if browser.settings.refuseCookies, let c = browser.cookieRules { u.add(c) }
     }
 

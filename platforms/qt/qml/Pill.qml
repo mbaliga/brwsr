@@ -46,10 +46,14 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
+        // Dark where there are words to read; the page shows only at the far edge, and not behind a menu.
+        readonly property color far: pill.mode === "address" || pill.mode === "" ? "#8C060506" : "#F2060506"
+        Behavior on far { ColorAnimation { duration: 160 } }
+        id: dark
         gradient: Gradient {
-            GradientStop { position: 0; color: pill.atBottom ? "#66000000" : "#F7000000" }
-            GradientStop { position: 0.45; color: "#D0000000" }
-            GradientStop { position: 1; color: pill.atBottom ? "#F7000000" : "#66000000" }
+            GradientStop { position: 0; color: pill.atBottom ? dark.far : "#FC060506" }
+            GradientStop { position: pill.atBottom ? 0.34 : 0.66; color: "#F2060506" }
+            GradientStop { position: 1; color: pill.atBottom ? "#FC060506" : dark.far }
         }
         MouseArea { anchors.fill: parent; onClicked: pill.hide(); onWheel: function(w) { w.accepted = true; } }
     }
@@ -118,7 +122,7 @@ FocusScope {
                 readonly property var r: pill.list[at] || ({ title: "", url: "" })
                 width: results.width; height: 46
                 Rectangle { anchors.fill: parent; radius: 16; color: "white"; opacity: pill.chosen === at ? 0.12 : hit.containsMouse ? 0.06 : 0 }
-                Glyph { id: mark; x: 14; anchors.verticalCenter: parent.verticalCenter; width: 14; height: 14; name: r.words ? "Search" : r.open ? "Wall" : "Up"; rotation: r.words || r.open ? 0 : -45; color: r.open ? Ink.bright : Ink.dim }
+                Glyph { id: mark; x: 14; anchors.verticalCenter: parent.verticalCenter; width: 14; height: 14; name: r.words ? "Search" : r.open ? "Wall" : "Clock"; color: r.open ? Ink.bright : Ink.dim }
                 Text { id: t; anchors.verticalCenter: parent.verticalCenter; x: 42; width: Math.min(implicitWidth, parent.width - 54); text: r.title || shell.pretty(r.url || ""); color: Ink.text; font.pixelSize: 15; elide: Text.ElideRight }
                 Text { anchors { verticalCenter: parent.verticalCenter; left: t.right; leftMargin: 12; right: parent.right; rightMargin: 14 } visible: !r.words && r.title !== "" && width > 40; text: shell.pretty(r.url || ""); color: Ink.dim; font.pixelSize: 12; font.family: Ink.mono; elide: Text.ElideRight }
                 Accessible.role: Accessible.Button
@@ -135,8 +139,9 @@ FocusScope {
         id: sheet
         objectName: "sheet"
         visible: pill.mode === "menu" || pill.mode === "site" || pill.mode === "settings"
-        width: Math.min(pill.barWidth, 460) - 28
-        x: pill.atRight ? pill.barX + pill.barWidth - width - 14 : pill.barX + 14
+        // The margin is inside, so what reaches a little past the words isn't cut off.
+        width: Math.min(pill.barWidth, 460)
+        x: pill.atRight ? pill.barX + pill.barWidth - width : pill.barX
         readonly property double room: pill.mode === "menu" ? (pill.atBottom ? row.y - 40 : pill.height - row.y - pill.bar - 40) : pill.height - 48
         height: Math.min(room, body.height)
         y: pill.mode === "menu" ? (pill.atBottom ? row.y - height - 16 : row.y + pill.bar + 16) : pill.atBottom ? pill.height - height - 24 : 24
@@ -145,7 +150,7 @@ FocusScope {
         clip: contentHeight > height
         Loader {
             id: body
-            width: sheet.width
+            x: 14; width: sheet.width - 28
             sourceComponent: pill.mode === "menu" ? menu : pill.mode === "site" ? site : pill.mode === "settings" ? settings : null
             onLoaded: sheet.contentY = 0
         }
@@ -195,8 +200,9 @@ FocusScope {
                 }
             }
             Line { toggle: true; text: qsTr("Dark"); on: s.r.dark; onTapped: s.set("dark", !on) }
-            Line { toggle: true; text: qsTr("Unstick headers"); on: s.r.unstick; onTapped: { s.set("unstick", !on); if (on) pill.page.reload(); } }
+            Line { toggle: true; text: qsTr("Unstick headers"); on: s.r.unstick; onTapped: { var was = on; s.set("unstick", !was); if (was) pill.page.reload(); } }
             Line { toggle: true; text: qsTr("Hide images"); on: s.r.hideImages; onTapped: s.set("hideImages", !on) }
+            Line { toggle: true; text: qsTr("Nakd"); note: on ? qsTr("Stripped of its styling") : ""; on: s.r.nakd; onTapped: { var was = on; s.set("nakd", !was); if (was) pill.page.reload(); } }
             Item { width: 1; height: 10 }
             Choices { x: -10; current: s.r.font; options: [{ id: "Site", label: qsTr("Site's font") }, { id: "Sans", label: qsTr("Sans") }, { id: "Serif", label: qsTr("Serif") }, { id: "Mono", label: qsTr("Mono") }]; onPicked: function(id) { s.set("font", id); } }
             Item { width: 1; height: 10 }

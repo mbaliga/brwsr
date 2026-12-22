@@ -11,6 +11,7 @@
 #include <QNetworkReply>
 #include <QProcess>
 #include <QQmlApplicationEngine>
+#include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlExpression>
 #include <QQuickItem>
@@ -66,7 +67,6 @@ class TestApp : public QObject {
     /** Runs in the page's own world, as its scripts do. */
     QVariant inPage(const QString& js) {
         answer_.got = false;
-        QMetaObject::invokeMethod(win_, "say", Q_ARG(QVariant, QString()));
         eval(QStringLiteral("current.view.runJavaScript(%1, function(r) { answer.set(r); })").arg(shell_->quote(js)));
         return QTest::qWaitFor([&] { return answer_.got; }, 8000) ? answer_.value : QVariant();
     }
@@ -415,6 +415,23 @@ private slots:
         QTRY_COMPARE(item("orb")->x(), shell_->inset());
         QTRY_COMPARE(item("orb")->y(), shell_->inset());
         shell_->setCorner(QStringLiteral("BottomRight"));
+    }
+
+    /** Ubuntu Touch's sharing and file choosing, as far as it goes without a phone: it loads against the system's own parts, and asks the right thing. */
+    void theHubLoads() {
+        const QString path = qEnvironmentVariable("BRWSR_HUB");
+        if (path.isEmpty()) QSKIP("needs Ubuntu Touch's QML modules");
+        QQmlComponent c(engine_, QUrl::fromLocalFile(path));
+        QObject* hub = c.create(engine_->rootContext());
+        QVERIFY2(hub, qPrintable(c.errorString()));
+        QCOMPARE(hub->property("visible").toBool(), false);
+        QMetaObject::invokeMethod(hub, "share", Q_ARG(QVariant, kSite));
+        QCOMPARE(eval(QStringLiteral("shipment.url"), hub).toString(), kSite);
+        QMetaObject::invokeMethod(hub, "finish", Q_ARG(QVariant, QVariant()));
+        QCOMPARE(eval(QStringLiteral("shipment === null"), hub).toBool(), true);
+        QMetaObject::invokeMethod(hub, "hand", Q_ARG(QVariant, QStringLiteral("/x/a.pdf")));
+        QCOMPARE(eval(QStringLiteral("shipment.url"), hub).toString(), QStringLiteral("file:///x/a.pdf"));
+        delete hub;
     }
 
     void aRestartKeepsThePages() {

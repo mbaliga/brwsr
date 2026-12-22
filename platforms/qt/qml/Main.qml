@@ -200,7 +200,7 @@ Window {
         shutPages = [];
         say(qsTr("Cleared"));
     }
-    function say(text) { toast.text = text; toast.opacity = 1; quiet.restart(); }
+    function say(text) { if (!text) return; toast.text = text; toast.opacity = 1; quiet.restart(); }
     function siteActions(host, url, title) {
         question = { title: title || host, note: host, yes: shell.isPinned(host) ? qsTr("Unpin") : qsTr("Pin"), no: qsTr("Remove"), done: function(ok) { if (ok) shell.pin(url, title, !shell.isPinned(host)); else shell.hideSite(host); } };
     }

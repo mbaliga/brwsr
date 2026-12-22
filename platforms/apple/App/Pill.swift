@@ -31,7 +31,8 @@ struct Pill: View {
     var body: some View {
         let bottom = browser.atBottom
         ZStack(alignment: bottom ? .bottom : .top) {
-            LinearGradient(stops: [.init(color: .black.opacity(0.45), location: 0), .init(color: .black.opacity(0.82), location: 0.45), .init(color: .black.opacity(0.97), location: 1)],
+            // Dark where there are words to read; the page shows only at the far edge, and not behind a menu.
+            LinearGradient(stops: [.init(color: Ink.near.opacity(isAddress ? 0.5 : 0.95), location: 0), .init(color: Ink.near.opacity(0.95), location: 0.34), .init(color: Ink.near.opacity(0.99), location: 1)],
                            startPoint: bottom ? .top : .bottom, endPoint: bottom ? .bottom : .top)
                 .contentShape(Rectangle()).onTapGesture(perform: close).accessibilityLabel("Close").accessibilityAddTraits(.isButton)
             VStack(spacing: 14) {
@@ -39,7 +40,7 @@ struct Pill: View {
             }
             .frame(maxWidth: 720)
             .padding(.horizontal, 16)
-            .padding(bottom ? .bottom : .top, typing ? 12 : max(inset - 8, (bottom ? safe.bottom : safe.top) + 12))
+            .padding(bottom ? .bottom : .top, max(inset - 8, (bottom ? safe.bottom : safe.top) + 12))
         }
         .onAppear(perform: begin)
         .onChange(of: browser.pill) { _, _ in begin() }
@@ -103,13 +104,14 @@ struct Pill: View {
             .frame(maxWidth: .infinity, alignment: browser.atRight ? .trailing : .leading)
     }
 
+    private struct Row: Identifiable { let id, title, note, symbol: String; let open: Bool; let go: String }
     @ViewBuilder private var results: some View {
         // Nearest the bar is the best match.
-        let local = found.map { (id: "u" + $0.url, title: $0.title.isEmpty ? BRCore.pretty($0.url) : $0.title, note: BRCore.pretty($0.url), symbol: $0.open ? "square.grid.2x2.fill" : "clock", open: $0.open, go: $0.url) }
-        let web = asked.prefix(9 - local.count).map { (id: "w" + $0, title: $0, note: "", symbol: "magnifyingglass", open: false, go: "") }
-        let all = browser.atBottom ? Array((local + web).reversed()) : local + web
+        let local = found.map { Row(id: "u" + $0.url, title: $0.title.isEmpty ? BRCore.pretty($0.url) : $0.title, note: BRCore.pretty($0.url), symbol: $0.open ? "square.grid.2x2.fill" : "clock", open: $0.open, go: $0.url) }
+        let web = asked.prefix(max(0, 9 - local.count)).map { Row(id: "w" + $0, title: $0, note: "", symbol: "magnifyingglass", open: false, go: "") }
+        let all: [Row] = browser.atBottom ? (local + web).reversed() : local + web
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(all, id: \.id) { r in
+            ForEach(all) { r in
                 Button {
                     let fresh = page == nil
                     close()
@@ -190,6 +192,7 @@ struct SiteSettings: View {
             Line(text: "Dark", on: is_("dark")) { set("dark", !is_("dark")) }
             Line(text: "Unstick headers", on: is_("unstick")) { let was = is_("unstick"); set("unstick", !was); if was { page.reload() } }
             Line(text: "Hide images", on: is_("hideImages")) { set("hideImages", !is_("hideImages")) }
+            Line(text: "Nakd", note: is_("nakd") ? "Stripped of its styling" : "", on: is_("nakd")) { let was = is_("nakd"); set("nakd", !was); if was { page.reload() } }
             Choices(options: [("Site", "Site's font"), ("Sans", "Sans"), ("Serif", "Serif"), ("Mono", "Mono")], current: r["font"] as? String ?? "Site") { set("font", $0) }.padding(.vertical, 8)
             let zaps = r["zaps"] as? [String] ?? []
             let words = (r["textZaps"] as? [[String: Any]] ?? []).map { $0["t"] as? String ?? "" }

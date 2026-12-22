@@ -39,6 +39,22 @@ final class BrowserTests: XCTestCase {
         XCTAssertGreaterThan(browser.lists.ruleCount, 100)
     }
 
+    /// Every rule made from the real lists must be one WebKit takes: it refuses a whole list over one bad rule.
+    func testRealListsAreTakenByWebKit() async throws {
+        guard let dir = ProcessInfo.processInfo.environment["BRWSR_LISTS"] else { throw XCTSkip("no lists given") }
+        let files = try FileManager.default.contentsOfDirectory(atPath: dir).map { dir + "/" + $0 }
+        try XCTSkipIf(files.isEmpty, "no lists fetched")
+        let start = Date()
+        let made = BRFilters(fromFiles: files)
+        print("brwsr: \(made.ruleCount) rules in \(made.ruleLists.count) lists, made in \(Date().timeIntervalSince(start)) s")
+        for (i, json) in made.ruleLists.enumerated() {
+            let t = Date()
+            let l = try await WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "real-\(i)", encodedContentRuleList: json)
+            XCTAssertNotNil(l)
+            print("brwsr: list \(i), \(json.utf8.count / 1_000_000) MB, compiled in \(Date().timeIntervalSince(t)) s")
+        }
+    }
+
     func testAdsNeverLeaveAndThePageSeesNothingOfOurs() async throws {
         let p = try await open("/")
         let ad = await inPage(p, "typeof adRan") as? String
