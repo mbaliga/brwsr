@@ -49,7 +49,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.aarso.brwsr.core.WallDensity
 import dev.aarso.brwsr.core.Corner
+import dev.aarso.brwsr.core.OrbMargins
 import dev.aarso.brwsr.core.SearchEngine
 import dev.aarso.brwsr.core.WallStyle
 import dev.aarso.brwsr.data.FilterListCatalog
@@ -172,6 +174,21 @@ private fun RemovableRow(text: String, onRemove: () -> Unit) {
     }
 }
 
+/** One distance, applied equally to the side and the bottom/top edge. */
+@Composable
+private fun InsetSlider(dp: Float, onChange: (Float) -> Unit) {
+    Column(Modifier.padding(horizontal = 18.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Same on both edges", color = Ink.Text, fontSize = 15.sp)
+            Text("${dp.toInt()} dp", color = Ink.TextDim, fontSize = 12.sp, fontFamily = Ink.Mono)
+        }
+        Slider(
+            value = dp, onValueChange = onChange, valueRange = OrbMargins.MIN_DP..OrbMargins.MAX_DP,
+            colors = SliderDefaults.colors(thumbColor = Ink.Accent, activeTrackColor = Ink.Accent, inactiveTrackColor = Ink.Groove),
+        )
+    }
+}
+
 @Composable
 fun SettingsSheet(
     settings: Settings,
@@ -191,9 +208,13 @@ fun SettingsSheet(
             { when (it) { Corner.TopLeft -> "↖"; Corner.TopRight -> "↗"; Corner.BottomLeft -> "↙"; Corner.BottomRight -> "↘" } },
             { settings.orbCorner = it },
         )
+        SectionLabel("Orb distance from the edge")
+        InsetSlider(settings.orbInsetDp) { settings.orbInsetDp = it }
         ToggleRow("Full screen", settings.immersive, detail = "Hide the status and navigation bars") { settings.immersive = it }
 
-        SectionLabel("Landing")
+        SectionLabel("Open pages per row")
+        Segmented((WallDensity.MIN..WallDensity.MAX).toList(), settings.wallCols, { it.toString() }, { settings.wallCols = it })
+        SectionLabel("Landing (no pages open)")
         Segmented(WallStyle.entries, settings.wallStyle, { it.label.substringBefore(' ') }, { settings.wallStyle = it })
 
         SectionLabel("Search")
