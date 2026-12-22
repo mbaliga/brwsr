@@ -67,7 +67,7 @@ jobs:
         run: xvfb-run -a -s "-screen 0 1280x900x24" build/qt/test_app 2>&1 | grep -vE 'libva|dbus|MESA|gpu_|ERROR:' 
         shell: bash -o pipefail {0}
       - name: The .deb
-        if: matrix.qt == 6
+        if: ${{ !cancelled() && matrix.qt == 6 }}
         run: |
           sudo apt-get install -y --no-install-recommends xdotool appstream >/dev/null
           cmake -S platforms/qt -B build/deb -DBRWSR_QT=6
@@ -79,7 +79,7 @@ jobs:
           desktop-file-validate platforms/qt/packaging/brwsr.desktop
           appstreamcli validate --no-net build/deb/*.metainfo.xml
       - name: Install it as a person would, and start it
-        if: matrix.qt == 6
+        if: ${{ !cancelled() && matrix.qt == 6 }}
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: |
@@ -96,6 +96,7 @@ jobs:
             kill $pid'
       - uses: actions/upload-artifact@v4
         if: matrix.qt == 6
+        continue-on-error: true
         with:
           name: brwsr-linux-deb
           path: build/deb/*.deb
@@ -125,6 +126,7 @@ jobs:
       - name: Review (as the OpenStore does)
         run: clickable review --config platforms/click/clickable.yaml --arch arm64 --non-interactive "$(ls "$GITHUB_WORKSPACE"/dist/*.click)"
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: brwsr-ubuntu-touch-arm64
           path: dist/*.click
@@ -203,6 +205,7 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           dir dist
       - name: Install it, start it, open an address
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           $setup = (Get-ChildItem dist\*.exe).FullName
@@ -221,6 +224,7 @@ jobs:
           Get-Content "$env:APPDATA\brwsr\open.json"
           Stop-Process $p
       - name: The app, driven by clicks and keys
+        if: ${{ !cancelled() }}
         shell: pwsh
         env:
           QT_OPENGL: software
@@ -229,6 +233,7 @@ jobs:
           build\qt\Release\test_app.exe 2>&1 | Select-String -NotMatch 'ERROR:'
           exit $LASTEXITCODE
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: brwsr-windows-unsigned
           path: dist/*.exe
@@ -261,6 +266,7 @@ jobs:
           hdiutil create -volname brwsr -srcfolder dist/dmg -ov -format UDZO "dist/brwsr-$v-mac-unsigned.dmg" >/dev/null
           ls -l dist; lipo -archs dist/dmg/brwsr.app/Contents/MacOS/brwsr
       - name: Start what is in the disk image
+        if: ${{ !cancelled() }}
         run: |
           hdiutil attach dist/*.dmg -mountpoint /tmp/dmg >/dev/null
           env -i HOME="$HOME" PATH=/usr/bin:/bin /tmp/dmg/brwsr.app/Contents/MacOS/brwsr --no-list-updates http://localhost:9/ > run.log 2>&1 & pid=$!
@@ -270,9 +276,11 @@ jobs:
           grep -q "localhost:9" ~/Library/Application\ Support/brwsr/open.json || { cat run.log; exit 1; }
           kill $pid
       - name: The app, driven by clicks and keys
+        if: ${{ !cancelled() }}
         run: build/qt/test_app 2>&1 | grep -v 'ERROR:'
         shell: bash -o pipefail {0}
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: brwsr-mac-unsigned
           path: dist/*.dmg
