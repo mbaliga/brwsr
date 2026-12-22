@@ -66,6 +66,8 @@ And plainly:
   system with Qt 6 can.
 - **On Linux the engine is the system's.** It is as new as your distribution keeps it. Settings shows its version.
   The Windows and Mac builds carry their own, which is only updated when brwsr is.
+- **Video on Windows and Mac.** The engine Qt ships there can't play H.264 or AAC, which some sites use and nothing
+  else. On Linux and Ubuntu Touch the system's engine can.
 - **A click made by a script looks like a click.** Qt doesn't say whether a person made it. So brwsr asks before
   opening another program, on Qt, every time.
 - **On iPhone, `/regex/` rules and the three name-only lists** (AdGuard DNS, StevenBlack, URLhaus) are left out:
