@@ -16,6 +16,7 @@ struct Pill: View {
     let size: CGSize
     @State private var text = ""
     @State private var edited = false
+    @State private var first = ""
     @State private var asked: [String] = []
     @FocusState private var typing: Bool
 
@@ -61,6 +62,7 @@ struct Pill: View {
     private func begin() {
         guard case .address(let t) = browser.pill else { typing = false; return }
         text = t ?? page.map { BRCore.pretty($0.url) } ?? ""
+        first = text
         edited = false
         typing = true
     }
@@ -73,7 +75,7 @@ struct Pill: View {
                 .foregroundStyle(Ink.text).tint(Ink.accent).font(.system(size: 17))
                 .accessibilityIdentifier("address")
                 .onSubmit(go)
-                .onChange(of: text) { a, b in if typing, a != b { edited = true } }
+                .onChange(of: text) { _, t in if t != first { edited = true } }
                 .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { n in (n.object as? UITextField)?.selectAll(nil) }
                 .onChange(of: typing) { _, on in if on, browser.pill == .menu { browser.pill = .address(nil) } }
             if !text.isEmpty, isAddress { RoundButton(symbol: "xmark", label: "Clear", size: 34, bare: true) { text = ""; edited = true; typing = true } }

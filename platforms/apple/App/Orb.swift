@@ -43,7 +43,6 @@ struct Orb: View {
             }
         }
         .frame(width: 54, height: 54).contentShape(Circle().inset(by: -8))
-        .offset(shift).position(home)
         .gesture(drag)
         .sensoryFeedback(.impact(weight: .light), trigger: armed)
         .sensoryFeedback(.impact(weight: .medium), trigger: lifted)
@@ -53,6 +52,7 @@ struct Orb: View {
         .accessibilityActions {
             if page != nil { ForEach(["Left", "Right", "Down", "Up"].filter(can), id: \.self) { p in Button((Self.words[BRCore.action(of: p, canGoBack: behind)] ?? "").capitalized) { browser.act(BRCore.action(of: p, canGoBack: behind)) } } }
         }
+        .offset(shift).position(home)
     }
 
     private func face(_ act: String) -> some View {
