@@ -246,6 +246,7 @@ private slots:
         picture("3-ask");
         eval(QStringLiteral("settle(false)"));
         QCOMPARE(page()->property("url").toString(), kSite + QStringLiteral("/three"));
+        QVERIFY(eval(QStringLiteral("current.problem === null")).toBool());
         const int before = eval(QStringLiteral("listed().length")).toInt();
         clickInPage(QStringLiteral("pop"));
         QTRY_COMPARE_WITH_TIMEOUT(eval(QStringLiteral("listed().length")).toInt(), before + 1, 15000);

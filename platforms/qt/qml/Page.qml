@@ -60,7 +60,9 @@ Item {
         s.fullScreenSupportEnabled = true;
         s.focusOnNavigationEnabled = false;
         s.errorPageEnabled = false;       // refusals are ours to explain, below
-        s.unknownUrlSchemePolicy = 1;     // never opens another program by itself
+        // At 1 the engine drops links to other programs without a word. At 2 it asks onNavigationRequested,
+        // and for a person's click only; that always refuses, then brwsr asks and opens the link itself.
+        s.unknownUrlSchemePolicy = 2;
         view.install(shell.pageScripts(token));
     }
 
@@ -230,6 +232,7 @@ Item {
                 page.progress = 100;
             } else if (info.status === 3) {    // failed
                 page.progress = 100;
+                if (!shell.isWeb(u)) return;   // a link to another program, refused above
                 if (info.errorCode === -3) { // given up, by a download or a newer address
                     var there = v.url.toString();
                     if (page.popup && !shell.isWeb(there)) Qt.callLater(page.browser.close, page);
