@@ -1,7 +1,7 @@
 name: Platforms
 
 # brwsr everywhere but Android: the shared C++ core, the Qt shell on Linux (Qt 5.15, as on Ubuntu
-# Touch, and Qt 6), the .deb, the Ubuntu Touch click, Windows, macOS, and the iPhone and iPad app.
+# Touch, and Qt 6), the .deb, the Ubuntu Touch click, and Windows. The Mac, iPhone and iPad: apple.yml.
 on:
   push:
     branches: [main]
@@ -132,48 +132,6 @@ jobs:
           path: dist/*.click
           retention-days: 14
 
-  apple:
-    name: iPhone and iPad (simulator)
-    runs-on: macos-26
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - name: The core, on Apple's compiler
-        run: |
-          clang++ -std=c++17 -O1 platforms/core/src/*.cpp platforms/core/tests/test_core.cpp -o "$RUNNER_TEMP/test_core"
-          "$RUNNER_TEMP/test_core" fixtures app/src/main/assets/filters/builtin.txt
-      - name: Build
-        run: |
-          set -o pipefail
-          xcodebuild -version
-          xcodebuild build-for-testing -project platforms/apple/brwsr.xcodeproj -scheme brwsr -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E 'error|warning: [^D]|BUILD|\*\*' | sort -u | head -80
-      - name: Test on an iPhone
-        run: |
-          # Today's real lists, to see that WebKit takes every rule made from them.
-          mkdir -p "$RUNNER_TEMP/lists"
-          for u in easylist.to/easylist/easylist.txt easylist.to/easylist/easyprivacy.txt ublockorigin.github.io/uAssets/filters/filters.txt ublockorigin.github.io/uAssets/filters/privacy.txt secure.fanboy.co.nz/fanboy-annoyance.txt; do curl -sSfL -m 60 "https://$u" -o "$RUNNER_TEMP/lists/$(basename $(dirname $u))-$(basename $u)" || true; done
-          export TEST_RUNNER_BRWSR_LISTS="$RUNNER_TEMP/lists"
-          python3 platforms/qt/tests/site.py 18080 18443 > site.log 2>&1 &
-          sleep 3; cat site.log
-          dev=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone') and 'SE' not in x['name']][-1])")
-          set -o pipefail
-          xcodebuild test-without-building -project platforms/apple/brwsr.xcodeproj -scheme brwsr -destination "id=$dev" -derivedDataPath build/ios -resultBundlePath build/ios.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error|Test Case|TEST|Executed|brwsr:" | head -120
-      - name: Pictures
-        if: always()
-        run: |
-          mkdir -p shots && xcrun xcresulttool export attachments --path build/ios.xcresult --output-path shots >/dev/null 2>&1 || true
-          python3 - <<'PY'
-          import json, os, subprocess, base64
-          if os.path.exists('shots/manifest.json'):
-              for t in json.load(open('shots/manifest.json')):
-                  for a in t['attachments']:
-                      n = a['suggestedHumanReadableName'].split('_')[0]
-                      if not n[:1].isdigit(): continue
-                      f = 'shots/' + a['exportedFileName']
-                      subprocess.run(['sips', '-Z', '760', '-s', 'format', 'jpeg', '-s', 'formatOptions', '55', f, '--out', 'o.jpg'], stdout=subprocess.DEVNULL)
-                      print('PICTURE', 'ios-' + n, base64.b64encode(open('o.jpg', 'rb').read()).decode())
-          PY
-
   windows:
     name: Windows installer (unsigned)
     runs-on: windows-2025
@@ -240,51 +198,4 @@ jobs:
         with:
           name: brwsr-windows-unsigned
           path: dist/*.exe
-          retention-days: 14
-
-  mac:
-    name: Mac app (unsigned)
-    runs-on: macos-15
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - uses: jurplel/install-qt-action@v4
-        with:
-          version: "6.10.*"
-          modules: qtwebengine qtwebchannel qtpositioning
-          cache: true
-      - name: Build
-        run: |
-          cmake -S platforms/qt -B build/qt -DBRWSR_QT=6 -DBRWSR_TESTS=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0
-          cmake --build build/qt --parallel
-      - name: Package
-        run: |
-          mkdir -p dist/dmg && cp -R build/qt/brwsr.app dist/dmg/
-          macdeployqt dist/dmg/brwsr.app -qmldir=platforms/qt/qml -verbose=1
-          # An ad hoc signature: enough to run, not a developer's. Gatekeeper will still say so.
-          codesign --force --deep --sign - dist/dmg/brwsr.app
-          codesign --verify --deep dist/dmg/brwsr.app
-          ln -s /Applications dist/dmg/Applications
-          v=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' dist/dmg/brwsr.app/Contents/Info.plist)
-          hdiutil create -volname brwsr -srcfolder dist/dmg -ov -format UDZO "dist/brwsr-$v-mac-unsigned.dmg" >/dev/null
-          ls -l dist; lipo -archs dist/dmg/brwsr.app/Contents/MacOS/brwsr
-      - name: Start what is in the disk image
-        if: ${{ !cancelled() }}
-        run: |
-          hdiutil attach dist/*.dmg -mountpoint /tmp/dmg >/dev/null
-          env -i HOME="$HOME" PATH=/usr/bin:/bin /tmp/dmg/brwsr.app/Contents/MacOS/brwsr --no-list-updates http://localhost:9/ > run.log 2>&1 & pid=$!
-          sleep 25
-          kill -0 $pid || { cat run.log; exit 1; }
-          pgrep -fl QtWebEngineProcess | head -2
-          grep -q "localhost:9" ~/Library/Application\ Support/brwsr/open.json || { cat run.log; exit 1; }
-          kill $pid
-      - name: The app, driven by clicks and keys
-        if: ${{ !cancelled() }}
-        run: build/qt/test_app 2>&1 | grep -v 'ERROR:'
-        shell: bash -o pipefail {0}
-      - uses: actions/upload-artifact@v4
-        continue-on-error: true
-        with:
-          name: brwsr-mac-unsigned
-          path: dist/*.dmg
           retention-days: 14
