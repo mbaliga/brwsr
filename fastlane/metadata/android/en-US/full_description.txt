@@ -1,0 +1,40 @@
+brwsr is a web browser with almost nothing in it but the page. No toolbar, no tab strip. One orb in a corner, and a wall of everything you have open.
+
+THE WALL
+Open brwsr and you see your open pages, edge to edge, each with its address along the bottom. Pinch to fit more or fewer. Tap one to read it. Pinch in on a page to get back to the wall.
+
+THE ORB
+On a page there is only the orb. It shows the site's icon, and a ring that fills while the page loads.
+• Pull it left to go back, right to go forward, down to reload, up to share
+• Tap it for the address bar and the menu
+• Hold and drag it to any corner. It stays there
+The address bar finds your open pages and your history as you type, along with suggestions from the search engine you chose: DuckDuckGo, Startpage, Brave, Google or Kagi. Suggestions can be switched off.
+
+NO, BY DEFAULT
+• Cookies are refused. Allow them for a site when you want to sign in there
+• Cookie pop-ups are hidden, and the common ones are answered with "reject"
+• Ads and trackers are blocked, from a built-in list and nine community lists that you can switch on and off
+• Pop-ups you did not tap for are blocked
+• Sites cannot use your location, camera or microphone
+• Plain http addresses are tried over https first, and you are asked before the insecure page opens
+• No download starts until you tap Save
+Filter lists are not perfect. Some ads will get through and some pages may break. Switch blocking off for a site from its menu.
+
+MAKE A SITE YOURS
+Changes are kept on your phone, per site.
+• Zappr: tap an element and it is gone for good, or search for a word like "Sponsored" and hide every match, including ones that load later
+• Colours for the page, the text and the links. Font, text size and case
+• Dark, un-stick fixed headers, hide images
+• A CSS editor, for one site or for all of them
+• Nakd: strip the page of its style sheets
+• JavaScript on or off
+
+ALSO
+• Read mode: only the article
+• Desktop site, with a cursor and a trackball puck under your thumb
+• Full screen, file uploads, full-screen video, links and shared text from other apps
+
+WHAT IT DOES NOT HAVE
+No accounts, no analytics, no ads of its own, and no server of ours. What you browse is not sent to us. There is also no private mode, no sync, no bookmarks screen, no extensions and no password manager. History, allowed cookies and the wall's pictures stay on your phone until you clear them in Settings.
+
+Pages are drawn by the Android System WebView on your phone, which Android keeps up to date. The sites you visit have their own privacy practices, which brwsr does not control.

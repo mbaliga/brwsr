@@ -4,54 +4,75 @@ A fast, minimal browser. Android first; iOS / iPadOS later.
 
 <img src="art/icon-512.png" width="96" alt="brwsr icon">
 
-## No chrome — one orb
+## The wall
 
-The only UI is a single **orb** in a corner (bottom-right by default), the **same distance** from the side edge as from the bottom
-(or top) edge, so it is symmetric in its corner (one slider in Settings). It
-shows the site's icon, and a progress arc around its rim while a page loads.
+Opening brwsr shows a wall of the pages you have open: a flat grid, edge to edge, each page with
+its address on a gradient along the bottom. There is no tab strip; the wall is the switcher.
 
-- **Pull** it: **left** = back, **right** = forward, **down** = reload, **up** = share. It follows
-  the finger with resistance; past the arm distance it turns violet and shows the action, which
-  fires on release. Back with no history returns to the wall of open pages; forward with no page
-  ahead barely moves.
-- **Tap** it and it opens into a **pill**: the URL field, with the orb's side becoming **Go**
-  and the far side a **⋮ site menu**. Behind it, a black gradient fades from 100% at the
-  pill's edge to clear.
-- **Long-press, then drag** it to move it; it settles into the nearest corner and remembers it.
+- **Pinch** for more or fewer pages per row (1 to 6). **Tap** a page to open it, **×** to close it.
+- **Pinch in** on a page, at its smallest zoom, to come back to the wall.
+- The cards are live: the page in front refreshes, then the others take turns.
+- After a restart your pages are cards at once, and each loads when you open it.
 
-The site menu holds the tab count, and per-site switches: **Zappr**,
-**Customize**, **Nakd**, **Desktop site**, **Block ads & trackers**, **JavaScript**,
-**Pin to landing**, and **Settings**.
+With nothing open, the wall shows the sites you visit most (long-press to pin or remove). It uses
+the same flat grid, or in Settings a curved wall, Coverflow or a carousel.
 
-## Landing — a wall of open pages
+## The orb
 
-The landing is a wall of your open pages, edge to edge: a flush grid with no gaps or rounded corners, each page's address on a gradient along its bottom (thumbnails of each, refreshed while you read, and while
-the wall is up for the current tab). **Pinch** to change the density, like a photo library: fingers
-together = more, smaller pages (up to 6 per row); apart = fewer, larger (down to 1). Tap a page to open
-it; the ✕ closes it. Type an address in the pill to open a new tab. With nothing open, the landing
-falls back to **Top Sites** (pinned first; visits fade with a two-week half-life), in the
-arrangement chosen in Settings (curved wall, flat grid, coverflow, carousel).
+On a page the only UI is a single **orb** in a corner, the same distance from the side as from the
+bottom. It shows the site's icon, and a ring that fills while the page loads.
 
-## Ad blocking, to the max
+- **Pull** it: left = back, right = forward, down = reload, up = share. It turns violet and shows
+  the action when letting go will fire it. Back with nothing behind the page goes to the wall.
+- **Tap** it for the address bar and the menu.
+- **Hold, then drag** it to another corner; it remembers.
 
-On by default, everything:
+The address bar finds open pages first, then history, then suggestions from the chosen search
+engine. Words are sent for suggestions; anything that reads as an address is not. Off in Settings.
 
-- **Network blocking** with EasyList, EasyPrivacy, uBlock filters, uBlock Privacy, AdGuard
-  DNS, Peter Lowe's list, StevenBlack hosts, Fanboy Annoyances and URLhaus — ~300k rules.
-  A built-in floor list ([`builtin.txt`](app/src/main/assets/filters/builtin.txt)) works offline from the
-  first page. Lists refresh every 4 days (or on demand in Settings).
-- **Cosmetic filtering**: site-specific rules, plus the ~40k generic rules served the way
-  uBlock does it — the page reports the classes/ids it contains and only the rules that can
-  match are injected, so pages don't pay for 40k selectors.
-- **Pop-ups** blocked unless you tapped; **redirects into ad domains** without a tap blocked;
-  **third-party cookies** off; **Global Privacy Control** + DNT sent; location, camera and
-  microphone denied.
+The menu holds **Read mode**, **Zappr**, **Customize**, **Nakd**, **Desktop site**, **Block ads &
+trackers**, **Allow cookies**, **JavaScript**, **Pin to landing** and **Settings**.
+
+## Refused by default
+
+- **Cookies**, all of them, until you allow a site from its menu. Android has one cookie switch per
+  app, so it follows the page in front ([`CookieGate`](app/src/main/java/dev/aarso/brwsr/web/CookieGate.kt)):
+  what a background page slips in while you are on an allowed site is deleted when you leave it.
+  Local storage is not blocked.
+- **Cookie pop-ups**: hidden, and the common consent tools answered with their own reject button.
+  Never an accept.
+- **Ads and trackers**, in the network with EasyList, EasyPrivacy, uBlock filters, uBlock Privacy,
+  AdGuard DNS, Peter Lowe's list, StevenBlack hosts, Fanboy Annoyances and URLhaus. A built-in
+  list ([`builtin.txt`](app/src/main/assets/filters/builtin.txt)) works offline from the first page. Lists
+  refresh every 4 days, or on demand. Requests from service workers go through the same filter.
+- **Ad spaces**: site-specific rules, plus the generic ones served the way uBlock does it. The page
+  reports the classes and ids it has, and only rules that can match are injected.
+- **Pop-ups** without a tap, pop-ups that lead to an ad domain, and jumps to ad domains that no one
+  tapped for (server redirects are let through).
+- **Location, camera, microphone**, with no way to allow them.
+
+Global Privacy Control is on: `navigator.globalPrivacyControl` on every page, and the `Sec-GPC` and
+`DNT` headers on pages opened from the app itself. Tapped links don't carry the headers.
 
 The engine ([`FilterEngine`](app/src/main/java/dev/aarso/brwsr/adblock/FilterEngine.kt)) understands
 hosts files, `||domain^`, wildcard/anchor/separator patterns, `/regex/`, `@@` exceptions,
 `$third-party`, `$domain=`, and `##` / `#@#` cosmetic rules. Rules it can't honour faithfully
 (scriptlets, `$redirect`, `$csp`, procedural selectors) are skipped, never half-applied.
-On a desktop JVM, the full set compiles in ~1.8s and a request check takes ~50µs.
+
+## Security
+
+- A bad certificate is never opened, and there is no button to go on.
+- Public http addresses are tried over https first. If that fails, a page explains it, and the plain
+  page opens only on a tap. Local and private addresses are left on http.
+- `javascript:`, `file:`, `content:` and `data:` are never loaded, from the address bar, a page or
+  another app. Links to other apps need a tap; a page's `intent:` may name an app and an address,
+  and nothing else in it is kept.
+- Downloads ask first. File names are cleaned.
+- Pages can call two functions ([`JsBridge`](app/src/main/java/dev/aarso/brwsr/web/JsBridge.kt)), which need a
+  secret they don't have. A site's own rule is only ever sent to that site, so a page can't read
+  off which others you have changed.
+- Only the page you are looking at may show a dialog, open a window or another app.
+- No cloud backup and no copy to a new phone. Addresses are stripped from crash reports.
 
 ## Zappr
 
@@ -67,12 +88,17 @@ An inspect-element view for getting rid of things. Open it from the site menu, t
 
 Zapped elements are listed in **Customize**, where each can be un-zapped.
 
-## Customize (CSS)
+## Customize
 
-Per site: **Dark** (smart invert that leaves images alone), **Unstick** (un-pin sticky
-headers/nag bars and restore scrolling), **Hide images**, a **font** override, **text size**,
-and a free-form **CSS editor** that applies live as you type. A second tab holds CSS for **all
-sites**.
+Per site, kept on the phone: **colours** for the page, text and links, **font**, **text size**,
+**case**, **Dark** (a smart invert that leaves images alone), **Unstick** (un-pin sticky headers and
+restore scrolling), **Hide images**, and a **CSS editor** that applies as you type. A second tab
+holds CSS for **all sites**.
+
+## Read mode
+
+Only the article, as plain type on a dark sheet over the page. It is rebuilt from known tags, with
+no scripts, styles or handlers of the page's. Back, or the menu, leaves it.
 
 ## Nakd
 
@@ -105,7 +131,7 @@ up a cursor and a **puck**:
 
 ```bash
 git submodule update --init          # shared-libraries (crash recovery)
-./gradlew :app:testDebugUnitTest     # filter engine, URL input, geometry
+./gradlew :app:testDebugUnitTest     # blocking, addresses, link safety, suggestions, orb, wall
 ./gradlew :app:assembleDebug
 ```
 
@@ -124,31 +150,31 @@ The filter speed test runs against real lists if you fetch them into `app/build/
 
 CI builds a debug APK on every push and publishes `main` to the **brwsr-latest** prerelease.
 
+**Signed release (Play upload)** builds the minified release. Run by hand or on a `v*` tag, it signs
+with the upload key from the `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
+`ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` secrets. On a pull request it only proves the build.
+Store texts are in `fastlane/`, the Play answers and privacy policy in `docs/store/`.
+
 ### Layout
 
 | Path | |
 |---|---|
-| `app/src/main/java/dev/aarso/brwsr/core/` | Pure logic: URL input, hosts, corners, wall geometry, joystick/trackball maths |
+| `app/src/main/java/dev/aarso/brwsr/core/` | Pure logic: addresses, link safety, suggestions, history search, orb, wall, puck maths |
 | `…/adblock/` | `FilterEngine` (pure) and `FilterLists` (download, cache, compile, swap) |
-| `…/data/` | Settings, per-site rules, top sites |
-| `…/web/` | `Browser` (tabs, WebView, blocking, injection), `JsBridge`, `MouseInjector` |
-| `…/ui/` | Orb & pill, site menu, wall, puck, Zappr bar, sheets |
-| `app/src/main/assets/js/` | `page.js` (document-start: cosmetic CSS, zaps, CSS, Nakd, GPC), `zappr.js`, `desktop.js` |
+| `…/data/` | Settings, per-site rules, history, top sites |
+| `…/web/` | `Browser` (pages, WebView, blocking, injection), `CookieGate`, `SuggestClient`, `JsBridge`, `MouseInjector` |
+| `…/ui/` | Orb & pill, site menu, wall, puck, Zappr bar, sheets, problem page, download bar |
+| `app/src/main/assets/js/` | `page.js` (document-start: cosmetic CSS, zaps, site look, cookie pop-ups, Nakd, GPC), `zappr.js`, `reader.js`, `desktop.js` |
 | `art/` | App icon source + generator |
 | `shared-libraries/` | Submodule — `com.asystemofcells:crash-recovery` |
 
 ## Icon
 
-`art/make_icon.py` renders the launcher icon at every density. It is currently a recreation of
-the binary-tunnel artwork; to use the original, save it as `art/icon-source.png` and run
-`python3 art/make_icon.py` — it is used verbatim.
+The launcher icon is the artwork in `art/icon-512.png`. `art/make_icon.py` renders every density; it
+draws a recreation unless the original is saved as `art/icon-source.png`.
 
 ## Not yet verified on a device
 
-This was built and tested without an Android device or emulator: the Kotlin compiles, unit
-tests and lint pass, and the injected scripts are tested in headless Chromium. Things that need
-a real device to confirm:
-
-- the curved wall's direction (concave vs convex) — one constant, `Wall.ROTATION_SIGN`
-- mouse events from the puck: hover, right-click → `contextmenu`, wheel scrolling
-- thumbnail capture from the WebView
+Built and tested without an Android device or emulator: unit tests, lint, the minified release build
+and the injected scripts (in headless Chromium) are checked by CI. The list to go through on a phone
+is [`DEVICE_CHECKS.md`](DEVICE_CHECKS.md).

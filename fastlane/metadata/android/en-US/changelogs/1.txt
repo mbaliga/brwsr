@@ -1,0 +1,1 @@
+First release. A wall of your open pages in place of tabs. One orb: pull it to go back, forward, reload or share, tap it for the address bar. Cookies, cookie pop-ups, ads and trackers refused from the start. Read mode, and your own colours, fonts and zaps for any site.

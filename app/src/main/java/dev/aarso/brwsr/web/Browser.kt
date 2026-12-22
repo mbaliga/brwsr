@@ -40,7 +40,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import dev.aarso.brwsr.adblock.FilterLists
@@ -650,10 +649,6 @@ class Browser(
     private fun configure(t: Tab, wv: WebView) {
         guardWorkers()
         CookieManager.getInstance().setAcceptThirdPartyCookies(wv, !settings.blockThirdPartyCookies)
-        // Keeps our package name out of the X-Requested-With header, where this WebView allows it.
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
-            runCatching { WebSettingsCompat.setRequestedWithHeaderOriginAllowList(wv.settings, emptySet()) }
-        }
         wv.addJavascriptInterface(JsBridge(t.token, { keys -> onSurvey(t, keys) }, ::onZapprMessage), "BrwsrBridge")
         wv.webViewClient = Client(t)
         wv.webChromeClient = Chrome(t)
@@ -939,6 +934,8 @@ class Browser(
     private fun askDownload(t: Tab, url: String, ua: String, disposition: String?, mime: String?, length: Long) {
         // A pop-up that only carried a file leaves an empty page behind.
         val owner = if (t.popup && t.url == null) { main.post { close(t) }; true } else visible(t)
+        // The address turned out to be a file: the page that was there still is.
+        main.postDelayed({ settle(t) }, 400)
         if (!owner || download != null) return
         if (!NavPolicy.isWeb(url)) { say("brwsr can't save this kind of file"); return }
         download = DownloadAsk(
@@ -950,6 +947,15 @@ class Browser(
             mime = mime,
             cookie = gate.forDownload(url),
         )
+    }
+
+    private fun settle(t: Tab) {
+        val wv = t.webViewOrNull ?: return
+        if (t.problem != null) return
+        t.progress = wv.progress
+        if (wv.url == t.url) return
+        t.url = wv.url?.takeIf(NavPolicy::isWeb)
+        if (t.url == null) t.landing = true else applySiteSettings(t, Hosts.hostOf(t.url!!))
     }
 
     fun dismissDownload() { download = null }

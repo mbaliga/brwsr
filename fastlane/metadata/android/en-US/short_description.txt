@@ -1,0 +1,1 @@
+A browser with one orb and no toolbar. Refuses cookies, ads and trackers.
