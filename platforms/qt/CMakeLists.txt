@@ -1,0 +1,110 @@
+# brwsr for Ubuntu Touch, Linux, Windows and macOS: one Qt Quick shell over Qt WebEngine.
+#   cmake -S platforms/qt -B build && cmake --build build
+# Builds with Qt 5.15 (Ubuntu Touch 24.04) and Qt 6 (everything else). See platforms/README.md.
+cmake_minimum_required(VERSION 3.16)
+
+# The one place for the version and the names every package uses.
+project(brwsr VERSION 0.1.0 LANGUAGES CXX)
+set(BRWSR_APP_ID "dev.aarso.brwsr" CACHE STRING "Bundle and desktop id; the Android application id until that is decided otherwise")
+set(BRWSR_CLICK_NAME "brwsr.mbaliga" CACHE STRING "Ubuntu Touch package name")
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release)
+endif()
+
+option(BRWSR_CLICK_BUILD "Build for an Ubuntu Touch click" OFF)
+option(BRWSR_TESTS "Build the tests that drive the real app" OFF)
+set(BRWSR_QT "" CACHE STRING "Qt major version, 5 or 6; empty for the newest found")
+
+if(BRWSR_QT)
+    find_package(QT NAMES Qt${BRWSR_QT} REQUIRED COMPONENTS Core)
+else()
+    find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Core)
+endif()
+set(Q Qt${QT_VERSION_MAJOR})
+if(QT_VERSION_MAJOR EQUAL 6)
+    find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Qml Quick WebEngineCore WebEngineQuick)
+    set(BRWSR_ENGINE Qt6::WebEngineCore Qt6::WebEngineQuick)
+else()
+    find_package(Qt5 5.15 REQUIRED COMPONENTS Core Gui Network Qml Quick WebEngineCore WebEngine)
+    set(BRWSR_ENGINE Qt5::WebEngineCore Qt5::WebEngine)
+endif()
+
+set(BRWSR_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../..)
+set(BRWSR_CORE_TESTS OFF CACHE BOOL "" FORCE)
+add_subdirectory(../core core)
+
+# The page scripts and the built-in list are the Android app's own files, not copies.
+set(QRC "<RCC>\n<qresource prefix=\"/\">\n")
+macro(res alias path)
+    string(APPEND QRC "<file alias=\"${alias}\">${path}</file>\n")
+endmacro()
+foreach(f page zappr reader)
+    res(js/${f}.js ${BRWSR_ROOT}/app/src/main/assets/js/${f}.js)
+endforeach()
+foreach(f bridge top world)
+    res(js/${f}.js ${BRWSR_ROOT}/platforms/shared/js/${f}.js)
+endforeach()
+res(filters/builtin.txt ${BRWSR_ROOT}/app/src/main/assets/filters/builtin.txt)
+res(icon.png ${BRWSR_ROOT}/art/icon-512.png)
+file(GLOB QML_FILES CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}/qml qml/*.qml qml/qmldir qml/engine${QT_VERSION_MAJOR}/*.qml)
+if(NOT BRWSR_CLICK_BUILD)
+    list(REMOVE_ITEM QML_FILES Hub.qml)
+endif()
+foreach(f ${QML_FILES})
+    res(qml/${f} ${CMAKE_CURRENT_SOURCE_DIR}/qml/${f})
+endforeach()
+string(APPEND QRC "</qresource>\n</RCC>\n")
+file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/brwsr.qrc CONTENT "${QRC}")
+if(QT_VERSION_MAJOR EQUAL 6)
+    qt6_add_resources(BRWSR_RCC ${CMAKE_CURRENT_BINARY_DIR}/brwsr.qrc OPTIONS --no-zstd)
+else()
+    qt5_add_resources(BRWSR_RCC ${CMAKE_CURRENT_BINARY_DIR}/brwsr.qrc)
+endif()
+
+add_library(brwsrshell STATIC src/shell.cpp src/shell.h src/guard.cpp src/guard.h src/lists.cpp src/lists.h)
+target_include_directories(brwsrshell PUBLIC src)
+target_link_libraries(brwsrshell PUBLIC brwsr_core ${Q}::Core ${Q}::Gui ${Q}::Network ${Q}::Qml ${Q}::Quick ${BRWSR_ENGINE})
+target_compile_definitions(brwsrshell PUBLIC QT_NO_CAST_TO_ASCII QT_DEPRECATED_WARNINGS)
+if(BRWSR_CLICK_BUILD)
+    target_compile_definitions(brwsrshell PUBLIC BRWSR_CLICK="${BRWSR_CLICK_NAME}")
+endif()
+
+set(BRWSR_SOURCES src/main.cpp ${BRWSR_RCC})
+if(APPLE)
+    set(ICNS ${CMAKE_CURRENT_BINARY_DIR}/brwsr.icns)
+    add_custom_command(OUTPUT ${ICNS} COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/packaging/make-icns.sh ${BRWSR_ROOT}/art/icon-512.png ${ICNS} DEPENDS ${BRWSR_ROOT}/art/icon-512.png)
+    set_source_files_properties(${ICNS} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    list(APPEND BRWSR_SOURCES ${ICNS})
+elseif(WIN32)
+    list(APPEND BRWSR_SOURCES packaging/brwsr.rc)
+endif()
+add_executable(brwsr ${BRWSR_SOURCES})
+target_compile_definitions(brwsr PRIVATE BRWSR_VERSION="${PROJECT_VERSION}")
+target_link_libraries(brwsr PRIVATE brwsrshell)
+set_target_properties(brwsr PROPERTIES
+    WIN32_EXECUTABLE ON MACOSX_BUNDLE ON
+    MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/packaging/Info.plist.in
+    MACOSX_BUNDLE_GUI_IDENTIFIER ${BRWSR_APP_ID}
+    MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION} MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
+    MACOSX_BUNDLE_ICON_FILE brwsr.icns)
+
+if(BRWSR_TESTS)
+    enable_testing()
+    find_package(${Q} REQUIRED COMPONENTS Test)
+    add_executable(test_app tests/test_app.cpp ${BRWSR_RCC})
+    set_target_properties(test_app PROPERTIES MACOSX_BUNDLE OFF WIN32_EXECUTABLE OFF)
+    target_link_libraries(test_app PRIVATE brwsrshell ${Q}::Test)
+    target_compile_definitions(test_app PRIVATE BRWSR_TEST_SITE="${CMAKE_CURRENT_SOURCE_DIR}/tests/site.py")
+endif()
+
+# ---- packages -----------------------------------------------------------------------------------
+if(BRWSR_CLICK_BUILD)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/../click/click.cmake)
+elseif(UNIX AND NOT APPLE)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/packaging/linux.cmake)
+endif()

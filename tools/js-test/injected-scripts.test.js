@@ -169,11 +169,12 @@ const check = (name, cond) => { cond ? ok++ : bad++; console.log((cond ? 'PASS '
   p11.on('console', m => said.push(m.text()));
   await p11.addInitScript(fs.readFileSync(S + 'bridge.js', 'utf8'));
   await p11.addInitScript(pageJs);
-  await p11.addInitScript(fs.readFileSync(S + 'pinch.js', 'utf8').replace('__TOKEN__', 'tok'));
+  await p11.addInitScript(fs.readFileSync(S + 'top.js', 'utf8').replace('__TOKEN__', 'tok'));
   await p11.addInitScript(fs.readFileSync(S + 'world.js', 'utf8').replace('__GPC__', 'true'));
   // "sandbox" makes storage throw, as an engine that refuses cookies does.
   await p11.route('http://nostore.test/', r => r.fulfill({ body: '<p class="q">x</p>', contentType: 'text/html', headers: { 'content-security-policy': 'sandbox allow-scripts' } }));
   await p11.goto('http://nostore.test/'); await p11.waitForTimeout(250);
+  check('a page says hello once, before anything else', said.findIndex(m => m === 'brwsr:tok:start:1') === 0 && said.filter(m => m.includes(':start:')).length === 1);
   check('bridge speaks through the console', said.some(m => m.startsWith('brwsr:tok:survey:') && m.includes('.q')));
   check('storage that throws is replaced by one that forgets', await p11.evaluate(() => {
     localStorage.setItem('a', 1); localStorage.b = 'two';

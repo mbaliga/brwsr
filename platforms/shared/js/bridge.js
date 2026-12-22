@@ -8,6 +8,6 @@
   var say = native ? function (m) { native.postMessage(m); } : console.info.bind(console);
   function send(kind) { return function (token, json) { say('brwsr:' + token + ':' + kind + ':' + json); }; }
   Object.defineProperty(window, 'BrwsrBridge', {
-    enumerable: false, value: Object.freeze({ survey: send('survey'), zappr: send('zappr'), wall: send('wall') }),
+    enumerable: false, value: Object.freeze({ survey: send('survey'), zappr: send('zappr'), wall: send('wall'), start: send('start') }),
   });
 })();

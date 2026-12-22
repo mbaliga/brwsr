@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>@BRWSR_APP_ID@</id>
+  <name>brwsr</name>
+  <summary>Minimal, private web browser</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <developer id="com.asystemofcells"><name>A System of Cells</name></developer>
+  <description>
+    <p>Every open page on one wall, edge to edge. On a page, only the page and one orb in a corner: pull it left for back, right for forward, down to reload, up to copy the address.</p>
+    <p>Cookies are refused until you allow a site. Cookie pop-ups are hidden or answered "reject". Ads and trackers are blocked. Camera, microphone and location are always denied.</p>
+  </description>
+  <launchable type="desktop-id">brwsr.desktop</launchable>
+  <url type="homepage">https://github.com/mbaliga/brwsr</url>
+  <content_rating type="oars-1.1"/>
+  <releases><release version="@PROJECT_VERSION@" date="2026-12-23"/></releases>
+</component>

@@ -1,25 +1,62 @@
 name: Platforms
+
+# brwsr everywhere but Android: the shared C++ core, the Qt shell on Linux (Qt 5.15, as on Ubuntu
+# Touch, and Qt 6), the .deb, the Ubuntu Touch click, Windows, macOS, and the iPhone and iPad app.
 on:
   push:
-    branches: [claude/brwsr-platforms]
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: platforms-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  probe:
+  core:
+    name: Core (shared cases)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test
+        run: |
+          cmake -S platforms/core -B build/core -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/core -j"$(nproc)"
+          ctest --test-dir build/core --output-on-failure
+
+  linux:
+    name: Linux (Qt ${{ matrix.qt }})
+    needs: core
     strategy:
+      fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-24.04, qt: 5, pk: "qtwebengine5-dev qml-module-qtwebengine qtdeclarative5-dev" }
-          - { os: ubuntu-26.04, qt: 6, pk: "qt6-webengine-dev qml6-module-qtwebengine qt6-declarative-dev" }
+          - os: ubuntu-26.04
+            qt: 6
+            packages: qt6-base-dev qt6-declarative-dev qt6-webengine-dev qml6-module-qtquick qml6-module-qtquick-window qml6-module-qtqml qml6-module-qtqml-models qml6-module-qtqml-workerscript qml6-module-qtwebengine
+          - os: ubuntu-24.04
+            qt: 5
+            packages: qtbase5-dev qtdeclarative5-dev qtwebengine5-dev qml-module-qtquick2 qml-module-qtquick-window2 qml-module-qtwebengine
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
     steps:
-      - run: |
-          sudo apt-get update -qq; sudo apt-get install -y --no-install-recommends ${{ matrix.pk }} >/dev/null
-          apt-cache policy qtwebengine5-dev qt6-webengine-dev | grep -E 'dev|Installed'
-          H=$(find /usr/include -iname 'qquickwebengineprofile.h' | head -1); echo $H; sed -n '40,200p' $H
-          H=$(find /usr/include -iname 'qwebengineurlrequestinfo.h' | head -1); sed -n '40,200p' $H
-          H=$(find /usr/include -iname 'qwebenginecookiestore.h' | head -1); sed -n '40,140p' $H
-          Q=$(find /usr/lib -path '*QtWebEngine/plugins.qmltypes' -o -path '*QtWebEngine/plugins.qmltypes' | head -1); echo "$Q"; wc -l $Q
-          find /usr/lib -path '*QtWebEngine*' | head -40
-          Q=$(find /usr/lib -path '*QtWebEngine/plugin*.qmltypes' | head -1)
-          grep -vE '^\s*(Parameter|isPointer|revision|prototype)' $Q | tr -s ' ' | head -1500
-          apt-cache depends qml-module-qtwebengine qml6-module-qtwebengine 2>/dev/null
-          apt-cache search 'qml6?-module' | sort | head -150
+      - uses: actions/checkout@v4
+      - name: Qt ${{ matrix.qt }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends cmake g++ xvfb libgl1-mesa-dri openssl desktop-file-utils ${{ matrix.packages }} >/dev/null
+      - name: Build
+        run: |
+          cmake -S platforms/qt -B build/qt -DBRWSR_QT=${{ matrix.qt }} -DBRWSR_TESTS=ON
+          cmake --build build/qt -j"$(nproc)" 2>&1 | grep -vE '^\[ *[0-9]+%\] (Building|Automatic|Generating|Built)'
+      - name: The app, driven by clicks and keys
+        env:
+          BRWSR_PICTURES: ${{ runner.temp }}
+        run: xvfb-run -a -s "-screen 0 1280x900x24" build/qt/test_app 2>&1 | grep -vE 'libva|dbus|MESA|gpu_|ERROR:' 
+        shell: bash -o pipefail {0}
