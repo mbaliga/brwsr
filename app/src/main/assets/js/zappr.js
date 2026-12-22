@@ -121,6 +121,11 @@
     cur = hoverEl; downStack = [];
     place(cur); report();
   }
+  // A mouse outlines what is under it before the click. Fingers go through the touch handlers above.
+  function mouse(ev) { return on && ev.pointerType === 'mouse'; }
+  function onMouseMove(ev) { if (mouse(ev) && !ev.buttons) place(at(ev.clientX, ev.clientY) || cur); }
+  function onMouseDown(ev) { if (mouse(ev) && ev.button === 0) onStart(ev); else if (mouse(ev)) hoverEl = null; }
+  function onMouseUp(ev) { if (mouse(ev)) { onMove(ev); onEnd(ev); } }
   function swallow(ev) { if (on && !ours(ev.target)) { ev.preventDefault(); ev.stopImmediatePropagation(); } }
   function onScroll() { if (on) { place(cur); positionMarks(); } }
 
@@ -133,6 +138,9 @@
     addEventListener('touchstart', onStart, { capture: true, passive: true });
     addEventListener('touchmove', onMove, { capture: true, passive: true });
     addEventListener('touchend', onEnd, { capture: true, passive: false });
+    addEventListener('pointermove', onMouseMove, true);
+    addEventListener('pointerdown', onMouseDown, true);
+    addEventListener('pointerup', onMouseUp, true);
     EVTS.forEach(function (n) { addEventListener(n, swallow, true); });
     addEventListener('scroll', onScroll, true);
   }
@@ -144,6 +152,9 @@
     removeEventListener('touchstart', onStart, true);
     removeEventListener('touchmove', onMove, true);
     removeEventListener('touchend', onEnd, true);
+    removeEventListener('pointermove', onMouseMove, true);
+    removeEventListener('pointerdown', onMouseDown, true);
+    removeEventListener('pointerup', onMouseUp, true);
     EVTS.forEach(function (n) { removeEventListener(n, swallow, true); });
     removeEventListener('scroll', onScroll, true);
   }

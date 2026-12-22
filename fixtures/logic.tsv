@@ -1,0 +1,177 @@
+# The pure logic. First field: what is asked. Last field: the answer.
+# resolve: typed text -> address (DuckDuckGo)
+resolve	example.com	https://example.com
+resolve	 example.com/a?b=1 	https://example.com/a?b=1
+resolve	localhost:8080	http://localhost:8080
+resolve	192.168.1.1	http://192.168.1.1
+resolve	https://x.org	https://x.org
+resolve	hello world	https://duckduckgo.com/?q=hello+world
+resolve	kotlin	https://duckduckgo.com/?q=kotlin
+resolve	3.14	https://duckduckgo.com/?q=3.14
+resolve	what: is	https://duckduckgo.com/?q=what%3A+is
+resolve	   	~
+resolve	javascript:alert(1)	https://duckduckgo.com/?q=javascript%3Aalert%281%29
+resolve	file:///sdcard/a.html	https://duckduckgo.com/?q=file%3A%2F%2F%2Fsdcard%2Fa.html
+resolve	data:text/html,hi	https://duckduckgo.com/?q=data%3Atext%2Fhtml%2Chi
+resolve	content://x/1	https://duckduckgo.com/?q=content%3A%2F%2Fx%2F1
+resolve	intent://x	https://duckduckgo.com/?q=intent%3A%2F%2Fx
+resolve	about:blank	about:blank
+resolve	example.com:443/x	https://example.com:443/x
+resolve	caf\u00e9.fr	https://caf\u00e9.fr
+resolve	caf\u00e9 bar	https://duckduckgo.com/?q=caf%C3%A9+bar
+resolve	v1.2	https://duckduckgo.com/?q=v1.2
+resolve	a&b=c	https://duckduckgo.com/?q=a%26b%3Dc
+resolve	HTTP://Example.com	HTTP://Example.com
+resolve	example.com?x=1	https://example.com?x=1
+resolve	..	https://duckduckgo.com/?q=..
+resolve	example.c	https://duckduckgo.com/?q=example.c
+# outside: text another app handed over -> http(s) address
+outside	Look at this: https://x.org/a.	https://x.org/a
+outside	example.com	https://example.com
+outside	two words	https://duckduckgo.com/?q=two+words
+outside	javascript:alert(1)	https://duckduckgo.com/?q=javascript%3Aalert%281%29
+outside	file:///data/data/x/history.json	https://duckduckgo.com/?q=file%3A%2F%2F%2Fdata%2Fdata%2Fx%2Fhistory.json
+outside	about:blank	https://duckduckgo.com/?q=about%3Ablank
+outside	  	~
+outside	(see http://a.com/b)	http://a.com/b
+outside	<https://a.com>	https://a.com
+# guessed: typed, resolved -> was the https our own guess?
+guessed	example.com	https://example.com	true
+guessed	https://example.com	https://example.com	false
+guessed	two words	https://duckduckgo.com/?q=two+words	false
+# pretty
+pretty	https://www.example.com/	example.com
+pretty	http://a.com/b	a.com/b
+# hosts
+registrable	a.b.example.co.uk	example.co.uk
+registrable	cdn.example.com	example.com
+registrable	example.com	example.com
+registrable	localhost	localhost
+registrable	a.b.gov.in	b.gov.in
+registrable	x.y.z.io	z.io
+hostOf	https://www.news.ycombinator.com/x	news.ycombinator.com
+hostOf	https://Example.COM:8443/a	example.com
+hostOf	https://u:p@a.com/	a.com
+hostOf	not an address	~
+hostOf	http://a.com.	a.com
+thirdParty	cdn.other.com	www.site.com	true
+thirdParty	cdn.site.com	www.site.com	false
+thirdParty	a.com	~	false
+suffixes	a.b.com	a.b.com | b.com | com
+displayName	en.wikipedia.org	Wikipedia
+# classify: address, tapped -> Web, External or Blocked
+classify	javascript:alert(1)	true	Blocked
+classify	 JavaScript:alert(1)	true	Blocked
+classify	data:text/html,x	true	Blocked
+classify	file:///data/data/x	true	Blocked
+classify	content://contacts/1	true	Blocked
+classify	blob:https://a.com/1	true	Blocked
+classify	view-source:https://a.com	true	Blocked
+classify	about:config	true	Blocked
+classify	no scheme at all	true	Blocked
+classify	chrome://settings	true	Blocked
+classify	tel:123	true	External
+classify	intent://x#Intent;scheme=foo;end	true	External
+classify	mailto:a@b.c	true	External
+classify	tel:123	false	Blocked
+classify	HTTPS://a.com	false	Web
+# upgrade: public http -> https; ~ = left alone
+upgrade	http://example.com/a?b=http://c	https://example.com/a?b=http://c
+upgrade	HTTP://example.com	https://example.com
+upgrade	http://172.40.0.1/	https://172.40.0.1/
+upgrade	https://example.com	~
+upgrade	http://localhost/	~
+upgrade	http://localhost:8080	~
+upgrade	http://192.168.1.1/admin	~
+upgrade	http://10.0.0.2	~
+upgrade	http://172.20.0.1	~
+upgrade	http://printer.local	~
+upgrade	http://nas	~
+upgrade	http://[::1]/	~
+upgrade	http://example.com:8080/	~
+# downloadName, downloadSize
+downloadName	../../etc/passwd	passwd
+downloadName	..\\..\\x.apk	x.apk
+downloadName	invoice\u202efdp.exe	invoicefdp.exe
+downloadName	.bashrc	bashrc
+downloadName	///	download
+downloadName	a:b?.txt	a_b_.txt
+downloadName	caf\u00e9.pdf	caf\u00e9.pdf
+downloadName	nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.pdf	nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.pdf
+downloadName	 x .txt 	x .txt
+downloadSize	2300000	2.3 MB
+downloadSize	-1	~
+downloadSize	0	~
+downloadSize	999	999 B
+downloadSize	1500	1 KB
+downloadSize	4200000000	4.2 GB
+# shouldAsk: may these words go to the search engine for suggestions?
+shouldAsk	kotlin	true
+shouldAsk	what is 3.14 in fractions	true
+shouldAsk	 a 	false
+shouldAsk	example.com	false
+shouldAsk	exam.	false
+shouldAsk	https://x	false
+shouldAsk	http://a b	false
+shouldAsk	me@home	false
+shouldAsk	localhost:80	false
+shouldAsk	a/b	false
+shouldAsk	xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	false
+# suggest: body, typed, limit -> suggestions
+suggest	["kotlin",["kotlin","kotlin android","kotlin flow"]]	kotlin	4	kotlin android | kotlin flow
+suggest	 [ "c" , [ "caf\\u00e9 \\"x\\"" , "caf\\u00e9 \\"x\\"" ] , [], {"google:suggesttype":["QUERY"]} ] 	c	4	caf\u00e9 "x"
+suggest	["q",["a1","b1","c1"]]	q	2	a1 | b1
+suggest	<html>	q	4	~
+suggest	{}	q	4	~
+suggest	[]	q	4	~
+suggest	["q"]	q	4	~
+suggest	["q",[]]	q	4	~
+suggest	["q",[1,2]]	q	4	~
+suggest	["q",["unterminated	q	4	~
+suggest	["q",["\\u00	q	4	~
+# key: a page's identity
+key	https://www.Example.com/a/#top	example.com/a
+key	http://example.com/a	example.com/a
+# cols: starting columns, pinch zoom -> columns
+cols	3	1	3
+cols	3	0.5	6
+cols	3	2	1
+cols	5	0.1	6
+cols	2	10	1
+cols	4	1.2	3
+cols	2	0.8	3
+cols	3	1.05	3
+cols	3	0	3
+# pull: dx, dy -> direction
+pull	-30	4	Left
+pull	30	-4	Right
+pull	3	40	Down
+pull	3	-40	Up
+# orbOffset: distance, enabled -> drawn offset;  arm: direction, corner, inset -> distance at which it fires (orb 54)
+orbOffset	1000	true	60
+orbOffset	1000	false	12
+orbOffset	50	true	31
+orbOffset	40	false	6
+arm	Right	BottomRight	24	43
+arm	Left	BottomRight	24	62
+arm	Down	BottomRight	24	43
+arm	Up	BottomRight	24	62
+arm	Up	TopLeft	30	49
+arm	Left	TopLeft	30	49
+arm	Right	TopRight	56	62
+arm	Down	BottomLeft	40	59
+# action: direction, can go back -> what a pull does;  pullEnabled: direction, on a page, can go forward
+action	Left	true	Back
+action	Left	false	Wall
+action	Right	true	Forward
+action	Down	true	Reload
+action	Up	true	Share
+pullEnabled	Right	true	false	false
+pullEnabled	Right	true	true	true
+pullEnabled	Left	false	true	false
+pullEnabled	Up	true	false	true
+# corner: x, y, width, height -> nearest
+corner	10	10	100	200	TopLeft
+corner	90	190	100	200	BottomRight
+corner	40	120	100	200	BottomLeft
+corner	90	10	100	200	TopRight
