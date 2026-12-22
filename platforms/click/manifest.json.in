@@ -1,0 +1,15 @@
+{
+    "name": "@BRWSR_CLICK_NAME@",
+    "title": "brwsr",
+    "description": "A minimal, private browser. Every open page on one wall, one orb on the page, and nothing else.",
+    "version": "@PROJECT_VERSION@",
+    "architecture": "@CLICK_ARCH@",
+    "framework": "@CLICK_FRAMEWORK@",
+    "maintainer": "A System of Cells <noreply@asystemofcells.invalid>",
+    "hooks": {
+        "brwsr": {
+            "apparmor": "brwsr.apparmor",
+            "desktop": "brwsr.desktop"
+        }
+    }
+}

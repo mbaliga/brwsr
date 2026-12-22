@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=brwsr
+Comment=Every open page on one wall, one orb on the page, and nothing else
+Exec=brwsr
+Icon=icon.png
+Terminal=false
+Type=Application
+Keywords=web;browser;internet;
+X-Lomiri-Touch=true
+X-Lomiri-Splash-Color=#0A0809

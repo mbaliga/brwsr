@@ -1,0 +1,133 @@
+import WebKit
+import XCTest
+@testable import brwsr
+
+/// The real WebKit against platforms/qt/tests/site.py, which must be running on this Mac:
+/// plain http on 18080, and a certificate nobody trusts on 18443.
+@MainActor
+final class BrowserTests: XCTestCase {
+    private let site = "http://localhost:18080"
+    private var browser: Browser!
+
+    override func setUp() async throws {
+        let d = UserDefaults(suiteName: "brwsr.tests")!
+        d.removePersistentDomain(forName: "brwsr.tests")
+        browser = Browser(directory: URL.temporaryDirectory.appendingPathComponent(UUID().uuidString), defaults: d)
+        await browser.start(fetch: false)
+    }
+
+    private func until(_ what: String, _ s: Double = 20, _ ok: () async -> Bool) async throws {
+        let end = Date().addingTimeInterval(s)
+        while Date() < end { if await ok() { return }; try await Task.sleep(for: .milliseconds(80)) }
+        XCTFail("never: " + what)
+        throw CancellationError()
+    }
+    private func open(_ path: String) async throws -> Page {
+        browser.go(site + path, fresh: false)
+        let p = try XCTUnwrap(browser.current)
+        try await until("loaded " + path) { p.progress == 1 && p.web?.isLoading == false && p.url == self.site + path && !p.title.isEmpty }
+        return p
+    }
+    private func inPage(_ p: Page, _ js: String) async -> Any? { try? await p.web?.evaluateJavaScript(js, in: nil, contentWorld: .page) }
+    private func log() async throws -> [[String: Any]] {
+        let (d, _) = try await URLSession(configuration: .ephemeral).data(from: URL(string: site + "/log")!)
+        return try JSONSerialization.jsonObject(with: d) as? [[String: Any]] ?? []
+    }
+
+    func testBuiltInListIsTakenByWebKit() {
+        XCTAssertFalse(browser.lists.compiled.isEmpty)
+        XCTAssertGreaterThan(browser.lists.ruleCount, 100)
+    }
+
+    func testAdsNeverLeaveAndThePageSeesNothingOfOurs() async throws {
+        let p = try await open("/")
+        let ad = await inPage(p, "typeof adRan") as? String
+        XCTAssertEqual(ad, "undefined")
+        let seen = await inPage(p, "[typeof __brwsr, typeof BrwsrBridge, typeof __brwsrTop, String(navigator.globalPrivacyControl)].join()") as? String
+        XCTAssertEqual(seen, "undefined,undefined,undefined,true")
+        let ours = try await p.web?.evaluateJavaScript("typeof __brwsr", in: nil, contentWorld: Page.ours) as? String
+        XCTAssertEqual(ours, "object")
+        // A rule by path, on this very server: the request is never made.
+        _ = await inPage(p, "var s=document.createElement('script');s.src='/adsbygoogle.js';s.onerror=function(){window.stopped=1};document.body.appendChild(s);0")
+        try await until("ad request refused") { await self.inPage(p, "window.stopped") as? Int == 1 }
+        let asked = try await log().contains { ($0["path"] as? String)?.contains("adsbygoogle") == true }
+        XCTAssertFalse(asked)
+    }
+
+    func testCookiesAreRefusedUntilAllowed() async throws {
+        await browser.setCookies(false, "localhost")
+        let start = try await log().count
+        var p = try await open("/two")
+        var got = await inPage(p, "document.cookie") as? String
+        XCTAssertEqual(got, "")
+        p = try await open("/three")
+        var sent = try await log().dropFirst(start).contains { $0["cookie"] is String && ($0["path"] as? String) != "/log" }
+        XCTAssertFalse(sent, "a cookie went out")
+
+        await browser.setCookies(true, "localhost")
+        try await until("cookie kept once allowed") { (await self.inPage(p, "document.cookie") as? String ?? "").contains("fromserver=1") }
+        let from = try await log().count
+        p = try await open("/four")
+        sent = try await log().dropFirst(from).contains { ($0["cookie"] as? String ?? "").contains("fromserver=1") }
+        XCTAssertTrue(sent, "an allowed site gets its cookie back")
+
+        await browser.setCookies(false, "localhost")
+        try await until("reloaded without cookies") { p.web?.isLoading == false && (await self.inPage(p, "document.cookie") as? String) == "" }
+        got = await inPage(p, "document.cookie") as? String
+        XCTAssertEqual(got, "")
+    }
+
+    func testNoWayPastABadCertificate() async throws {
+        browser.go("https://localhost:18443/", fresh: true)
+        let p = try XCTUnwrap(browser.current)
+        try await until("certificate refused") { p.problem?.kind == .certificate }
+        XCTAssertEqual(p.problem?.http, "")
+    }
+
+    func testLinksThatReachOut() async throws {
+        let p = try await open("/three")
+        for bad in ["javascript:document.title='x'", "file:///etc/passwd", "tel:123"] {
+            _ = await inPage(p, "location.href=\(BRCore.quote(bad));0")
+            try await Task.sleep(for: .milliseconds(250))
+        }
+        XCTAssertEqual(p.url, site + "/three")
+        XCTAssertNil(browser.asking, "only a tap may ask to leave")
+        let q = try await open("/popup")
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(browser.pages.count, 1, "no window without a tap")
+        _ = q
+    }
+
+    func testZapsAndReadMode() async throws {
+        let p = try await open("/")
+        browser.ruled { $0.zap("#promo", on: "localhost") }
+        try await until("zapped") { await self.inPage(p, "getComputedStyle(promo).display") as? String == "none" }
+        p.reload()
+        try await Task.sleep(for: .milliseconds(200))
+        try await until("still zapped") { p.web?.isLoading == false && (await self.inPage(p, "getComputedStyle(promo).display") as? String == "none") }
+        browser.ruled { $0.unzap(0, text: false, on: "localhost") }
+        p.read(true)
+        try await until("read mode") { p.reading }
+        XCTAssertTrue(p.back())
+        XCTAssertFalse(p.reading)
+        let b = try await open("/banner")
+        try await until("cookie banner refused") { await self.inPage(b, "window.said") as? String == "no" }
+    }
+
+    func testCameraAndPlaceAreDenied() async throws {
+        let p = try await open("/six")
+        _ = await inPage(p, "window.geo='';navigator.geolocation.getCurrentPosition(function(){geo='yes'},function(e){geo='no'});window.cam='no';if(navigator.mediaDevices)navigator.mediaDevices.getUserMedia({video:true}).then(function(){cam='yes'},function(){});0")
+        try await until("place denied") { await self.inPage(p, "geo") as? String == "no" }
+        let cam = await inPage(p, "cam") as? String
+        XCTAssertEqual(cam, "no")
+    }
+
+    func testOpenPagesComeBack() async throws {
+        _ = try await open("/two")
+        XCTAssertEqual(browser.listed.count, 1)
+        browser.openBehind(site + "/five")
+        XCTAssertEqual(browser.listed.count, 2)
+        browser.go("localhost:18080/two", fresh: true)
+        XCTAssertEqual(browser.listed.count, 2, "an address that is open goes to that page")
+    }
+}

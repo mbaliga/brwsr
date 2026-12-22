@@ -466,10 +466,6 @@ Json webKitRule(const std::string& filter, const NetRule* r, const char* action)
     };
     if (r && !r->include.empty()) trigger.set("if-domain", domains(r->include));
     else if (r && !r->exclude.empty()) trigger.set("unless-domain", domains(r->exclude));
-    // The page itself is never blocked, only what it asks for.
-    Json types = Json::array();
-    for (const char* t : {"image", "style-sheet", "script", "font", "raw", "svg-document", "media", "popup", "ping", "fetch", "websocket", "other"}) types.push(t);
-    trigger.set("resource-type", types);
     return Json::object().set("trigger", trigger).set("action", Json::object().set("type", action));
 }
 
@@ -505,9 +501,22 @@ std::vector<std::string> webKitRuleLists(const FilterEngine::Builder& b, size_t 
         std::string s = "[";
         for (size_t k = i; k < std::min(front.size(), i + room); k++) { if (k > i) s += ','; s += front[k]; }
         for (const auto& a : allow) { s += ','; s += a; }
-        out.push_back(s + "]");
+        // A page itself is never blocked, only what it asks for, its frames included.
+        out.push_back(s + R"(,{"trigger":{"url-filter":".*","resource-type":["document"],"load-context":["top-frame"]},"action":{"type":"ignore-previous-rules"}}])");
     }
     return out;
+}
+
+std::string webKitCookieRules(const std::vector<std::string>& allowedHosts) {
+    Json trigger = Json::object().set("url-filter", ".*");
+    Json a = Json::array();
+    for (const auto& h : allowedHosts) {
+        bool plain = !h.empty();
+        for (char c : h) plain = plain && (alnum(c) || c == '.' || c == '-');
+        if (plain) a.push("*" + h);
+    }
+    if (!a.items().empty()) trigger.set("unless-domain", a);
+    return "[" + Json::object().set("trigger", trigger).set("action", Json::object().set("type", "block-cookies")).dump() + "]";
 }
 
 }  // namespace brwsr

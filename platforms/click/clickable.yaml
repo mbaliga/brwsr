@@ -1,0 +1,20 @@
+# Built from the repository root, because the app uses the Android app's scripts and lists as they are:
+#   clickable build --config platforms/click/clickable.yaml --arch arm64
+clickable_minimum_required: 8.0.0
+builder: cmake
+# The one place for the system it is built for. 24.04-1.x has Qt 5.15; a later one with Qt 6 needs
+# only this line and the two packages below changed.
+framework: ubuntu-touch-24.04-1.x
+kill: brwsr
+root_dir: ../..
+src_dir: ${ROOT}/platforms/qt
+build_dir: ${ROOT}/build/${ARCH_TRIPLET}/click
+dependencies_target:
+  - qtwebengine5-dev
+  - qml-module-qtwebengine
+build_args:
+  - -DBRWSR_CLICK_BUILD=ON
+  - -DBRWSR_QT=5
+  - -DCLICK_FRAMEWORK=${CLICK_FRAMEWORK}
+  - -DCLICK_POLICY_VERSION=${APPARMOR_POLICY}
+  - -DCLICK_ARCH=${ARCH}

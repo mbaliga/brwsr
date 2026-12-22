@@ -126,6 +126,7 @@ static bool webKitBlocks(const Json& rules, const std::string& url, const std::s
     bool blocked = false;
     for (const auto& r : rules.items()) {
         const Json& t = r["trigger"];
+        if (t["load-context"].isArray()) continue;  // about pages themselves, not what they ask for
         const auto on = [&](const Json& d) {
             for (const auto& x : d.items()) for (const auto& h : hosts::suffixes(page)) if ("*" + h == x.asString()) return true;
             return false;
@@ -211,7 +212,9 @@ static void onlyHere(const std::string& builtin) {
     check("built-in spares Wikipedia", !e->shouldBlock("https://en.wikipedia.org/wiki/Main_Page", "en.wikipedia.org"));
     const auto lists = webKitRuleLists(b);
     check("built-in fits one WebKit list", lists.size() == 1 && Json::parse(lists[0]).items().size() > 100);
-    check("no rule can block a page itself", lists[0].find("\"document\"") == std::string::npos);
+    const Json last = Json::parse(lists[0]).items().back();
+    check("the last word is that no page itself is blocked", last["action"]["type"].asString() == "ignore-previous-rules" && last["trigger"]["load-context"].items()[0].asString() == "top-frame");
+    check("cookies off everywhere, then off except where allowed", webKitCookieRules({}).find("unless-domain") == std::string::npos && Json::parse(webKitCookieRules({"a.com", "b\"d"})).items()[0]["trigger"]["unless-domain"].items().size() == 1);
     check("small lists are split", webKitRuleLists(b, 50).size() == 1);  // never below 1000 rules a list
 
     // Site rules.

@@ -1,0 +1,92 @@
+import SwiftUI
+
+/// Where brwsr opens, and what it has instead of tabs: every open page, edge to edge, each with its
+/// address on a gradient at its foot. Pinch for more or fewer to a row.
+struct Wall: View {
+    let browser: Browser
+    let safe: EdgeInsets
+    let size: CGSize
+    @State private var startCols: Int?
+
+    var body: some View {
+        let _ = browser.beat
+        let pages = browser.listed
+        let n = browser.settings.cols
+        let w = size.width / CGFloat(n)
+        let h = w / BRCore.tileAspect(width: size.width, height: size.height)
+        ScrollView(showsIndicators: false) {
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(w), spacing: 0), count: n), spacing: 0) {
+                if pages.isEmpty {
+                    ForEach(browser.core.topSites, id: \.host) { s in
+                        Tile(host: s.host, address: s.host, name: s.title, picture: browser.pictures.load(s.host, "page"), dense: n > 4, size: CGSize(width: w, height: h), close: nil) {
+                            let p = browser.make(); browser.select(p); p.load(s.url)
+                        }
+                        .contextMenu {
+                            Button(s.pinned ? "Unpin" : "Pin", systemImage: s.pinned ? "pin.slash" : "pin") { browser.core.pin(s.url, title: s.title, on: !s.pinned); browser.core.save(); browser.beat += 1 }
+                            Button("Remove", systemImage: "xmark") { browser.core.hideSite(s.host); browser.core.save(); browser.beat += 1 }
+                        }
+                    }
+                } else {
+                    ForEach(pages) { p in
+                        Tile(host: p.host, address: BRCore.pretty(p.url), name: p.name, picture: p.picture ?? browser.pictures.load(p.host, "page"), dense: n > 4, size: CGSize(width: w, height: h),
+                             close: { withAnimation(.snappy(duration: 0.26)) { browser.close(p) } }) { browser.select(p) }
+                    }
+                }
+            }
+        }
+        .contentMargins(.top, safe.top, for: .scrollContent)
+        .background(Ink.near)
+        .simultaneousGesture(
+            MagnifyGesture(minimumScaleDelta: 0.02)
+                .onChanged { g in
+                    let from = startCols ?? n
+                    if startCols == nil { startCols = n }
+                    let to = BRCore.cols(from: from, zoom: g.magnification)
+                    if to != browser.settings.cols { withAnimation(.snappy(duration: 0.28)) { browser.settings.cols = to } }
+                }
+                .onEnded { _ in startCols = nil }
+        )
+        .sensoryFeedback(.selection, trigger: n)
+        .accessibilityIdentifier("wall")
+    }
+}
+
+private struct Tile: View {
+    let host, address, name: String
+    let picture: UIImage?
+    let dense: Bool
+    let size: CGSize
+    let close: (() -> Void)?
+    let open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            ZStack(alignment: .bottom) {
+                if let picture {
+                    // Cut at its foot: the top of a page is what you know it by.
+                    Color.clear.overlay(alignment: .top) { Image(uiImage: picture).resizable().aspectRatio(contentMode: .fill).frame(width: size.width).frame(minHeight: size.height, alignment: .top) }
+                } else {
+                    let hue = Double(host.unicodeScalars.reduce(0) { ($0 * 31 + Int($1.value)) % 360 }) / 360
+                    LinearGradient(colors: [Color(hue: hue, saturation: 0.38, brightness: 0.34), Color(hue: hue, saturation: 0.5, brightness: 0.13)], startPoint: .top, endPoint: .bottom)
+                    Text(name.prefix(1).uppercased()).font(.system(size: max(18, min(80, size.width * 0.26)), weight: .light)).foregroundStyle(.white.opacity(0.88)).frame(maxHeight: .infinity)
+                }
+                LinearGradient(colors: [.clear, .black.opacity(0.55), .black.opacity(0.9)], startPoint: .top, endPoint: .bottom).frame(height: dense ? 30 : 58)
+                Text(address).font(.system(size: dense ? 9 : 12, weight: .medium, design: .monospaced)).foregroundStyle(Ink.text).lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(dense ? 5 : 11)
+            }
+            .frame(width: size.width, height: size.height).clipped().contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(name + ", " + address)
+        .overlay(alignment: .topTrailing) {
+            if let close {
+                Button(action: close) {
+                    Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Ink.text)
+                        .frame(width: 26, height: 26).background(Circle().fill(Ink.surface.opacity(0.8)))
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityLabel("Close \(name)")
+            }
+        }
+    }
+}

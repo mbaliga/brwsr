@@ -104,5 +104,7 @@ private:
 
 /** The same rules as WebKit content rule lists, at most [perList] rules in each. */
 std::vector<std::string> webKitRuleLists(const FilterEngine::Builder& rules, size_t perList = 40000);
+/** One WebKit list that keeps cookies off every request, except on pages of [allowedHosts]. */
+std::string webKitCookieRules(const std::vector<std::string>& allowedHosts);
 
 }  // namespace brwsr
