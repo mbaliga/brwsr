@@ -95,6 +95,7 @@ struct ZapBar: View {
             if searching {
                 TextField("", text: $query, prompt: Text(".selector, or words on the page").foregroundStyle(Ink.faint))
                     .font(.system(size: 15, design: .monospaced)).textInputAutocapitalization(.never).autocorrectionDisabled().foregroundStyle(Ink.text).tint(Ink.accent).focused($typing)
+                    .onKeyPress(.escape) { browser.stopTools(); return .handled }
                     .padding(.horizontal, 18).frame(height: 46).background(Capsule().fill(Ink.groove))
                     .task(id: query) { if (try? await Task.sleep(for: .milliseconds(250))) != nil { search() } }
                 row {
@@ -137,6 +138,7 @@ struct FindBar: View {
         Strip(atBottom: browser.atBottom, safe: safe) {
             TextField("", text: $words, prompt: Text("Find on page").foregroundStyle(Ink.faint))
                 .textInputAutocapitalization(.never).autocorrectionDisabled().foregroundStyle(missing ? Ink.warning : Ink.text).tint(Ink.accent).focused($typing).submitLabel(.search)
+                .onKeyPress(.escape) { browser.stopTools(); return .handled }
                 .padding(.horizontal, 18).frame(height: 46).background(Capsule().fill(Ink.groove))
                 .onSubmit { look(false) }.onChange(of: words) { _, _ in look(false) }
             HStack(spacing: 4) {

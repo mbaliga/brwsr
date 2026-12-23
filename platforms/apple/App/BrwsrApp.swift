@@ -46,6 +46,7 @@ struct Keys: Commands {
             Button("Close Page") { if let p = browser.front { browser.close(p) } }.keyboardShortcut("w")
             Button("Reopen Page") { browser.reopen() }.keyboardShortcut("t", modifiers: [.command, .shift])
         }
+        CommandGroup(replacing: .appSettings) { Button("Settings") { browser.pill = .settings }.keyboardShortcut(",") }
         CommandMenu("Page") {
             Button("Address") { browser.pill = .address(nil) }.keyboardShortcut("l")
             Button("Back") { browser.backward() }.keyboardShortcut("[")
@@ -60,7 +61,6 @@ struct Keys: Commands {
             Button("Find on Page") { if browser.front != nil { browser.stopTools(); browser.finding = true } }.keyboardShortcut("f")
             Button("Read Mode") { if let p = browser.front { p.read(!p.reading) } }.keyboardShortcut("r", modifiers: [.command, .shift])
             Button("Zap an Element") { browser.zap() }.keyboardShortcut("x", modifiers: [.command, .shift])
-            Button("Settings") { browser.pill = .settings }.keyboardShortcut(",")
         }
     }
 }

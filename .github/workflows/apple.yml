@@ -69,7 +69,7 @@ jobs:
           exit $bad
       - name: Pictures
         # When a test failed, or with "[pictures]" in the pull request's text: they go into the log, as base64.
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && (failure() || contains(github.event.pull_request.body, '[pictures]') || true) }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (failure() || contains(github.event.pull_request.body, '[pictures]')) }}
         run: |
           for d in ios ipad; do xcrun xcresulttool export attachments --path build/$d.xcresult --output-path shots/$d >/dev/null 2>&1 || true; done
           python3 - <<'PY'

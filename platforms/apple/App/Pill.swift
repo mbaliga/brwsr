@@ -84,6 +84,7 @@ struct Pill: View {
                 .onSubmit { if let r = rows.first(where: { $0.id == chosen }) { take(r) } else { go() } }
                 .onKeyPress(.upArrow) { move(-1) }
                 .onKeyPress(.downArrow) { move(1) }
+                .onKeyPress(.escape) { close(); return .handled }
                 .onChange(of: text) { _, t in if t != first { edited = true } }
                 .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { n in (n.object as? UITextField)?.selectAll(nil) }
                 .onChange(of: typing) { _, on in if on, browser.pill == .menu { browser.pill = .address(nil) } }

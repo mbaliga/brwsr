@@ -13,6 +13,7 @@ final class PadTests: XCTestCase {
         app.launchArguments = ["-fresh"]
         app.launch()
         XCTAssertTrue(orb.waitForExistence(timeout: 60))
+        print("brwsr pad: window", window, "pointer", XCUIDevice.shared.supportsPointerInteraction)
     }
     private func picture(_ name: String) {
         Thread.sleep(forTimeInterval: 1)
@@ -39,7 +40,7 @@ final class PadTests: XCTestCase {
     private func beside() { app.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.5)).tap(); wait(1) }
 
     func testAWideScreen() {
-        print("brwsr pad: window", window, "pointer", XCUIDevice.shared.supportsPointerInteraction)
+        fill()
         picture("01-first-wall")
         XCTAssertLessThan(tile.frame.width, window.width / 3, "a wide wall has more than a phone's two to a row")
         turn(.landscapeLeft)
@@ -68,7 +69,7 @@ final class PadTests: XCTestCase {
         XCUIDevice.shared.appearance = .light
         let c = orb.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         c.press(forDuration: 0.05, thenDragTo: c.withOffset(CGVector(dx: 0, dy: -100)), withVelocity: .slow, thenHoldForDuration: 0.1)
-        let sheet = app.otherElements["ActivityListView"].firstMatch
+        let sheet = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'ActivityListView' OR label == 'Copy' OR label BEGINSWITH 'Add to'")).firstMatch
         XCTAssertTrue(sheet.waitForExistence(timeout: 20))
         XCTAssertGreaterThan(sheet.frame.midX, window.width / 2, "the share sheet is by the orb")
         picture("10-share-light")
@@ -126,22 +127,9 @@ final class PadTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Delete it all?"].exists, "Esc says no")
     }
 
-    func testANarrowWindow() {
+    func testThenANarrowWindow() {
         go("", "Harbour notes")
-        if !pull(to: CGSize(width: 390, height: 900)) {
-            // iPadOS opens apps full screen or in windows, as Settings says.
-            let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
-            settings.launch()
-            let row = settings.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Multitasking'")).firstMatch
-            if row.waitForExistence(timeout: 20) { row.tap() }
-            picture("20-multitasking")
-            let windows = settings.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Windowed Apps'")).firstMatch
-            if windows.waitForExistence(timeout: 10) { windows.tap() }
-            picture("21-multitasking-windows")
-            app.activate()
-            wait(2)
-            _ = pull(to: CGSize(width: 390, height: 900))
-        }
+        pull(to: CGSize(width: 390, height: 900))
         picture("22-narrow-page")
         XCTAssertLessThan(window.width, 600)
         orb.tap()
@@ -154,13 +142,35 @@ final class PadTests: XCTestCase {
     }
 
     /// Takes the window by its lower right corner, as a finger does.
-    private func pull(to size: CGSize) -> Bool {
+    private func pull(to size: CGSize) {
         let w = app.windows.firstMatch
         let start = w.coordinate(withNormalizedOffset: .zero)
         let corner = w.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1)).withOffset(CGVector(dx: -8, dy: -8))
         corner.press(forDuration: 0.2, thenDragTo: start.withOffset(CGVector(dx: size.width, dy: size.height)), withVelocity: .slow, thenHoldForDuration: 0.3)
         wait(2)
         print("brwsr pad: window now", window, "app", app.frame)
-        return window.width < 600
+    }
+
+    /// iPadOS may open an app in a window. Makes it fill the screen, one way or another.
+    private func fill() {
+        let screen = XCUIApplication(bundleIdentifier: "com.apple.springboard").frame.width
+        for way in ["double tap", "keys", "Settings"] where window.width < screen - 1 {
+            switch way {
+            case "double tap": app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 14)).doubleTap()
+            case "keys": app.typeKey("f", modifierFlags: .function)
+            default:
+                let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+                settings.launch()
+                let row = settings.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Multitasking'")).firstMatch
+                if row.waitForExistence(timeout: 20) { row.tap() }
+                let whole = settings.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Full Screen Apps'")).firstMatch
+                if whole.waitForExistence(timeout: 10) { whole.tap() }
+                picture("00-multitasking")
+                app.activate()
+            }
+            Thread.sleep(forTimeInterval: 2)
+            print("brwsr pad: after", way, window, "of", screen)
+        }
+        XCTAssertGreaterThanOrEqual(window.width, screen - 1, "the window fills the screen")
     }
 }
