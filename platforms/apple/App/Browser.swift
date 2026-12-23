@@ -227,7 +227,7 @@ final class Browser {
         beat += 1
         await compileCookieRules()
         rearm()
-        followCookies()
+        await withCheckedContinuation { c in followCookies { c.resume() } }
         if !allow { await forget { !$0.isEmpty && BRCore.key(of: host).hasSuffix($0) } }
         current?.reload()
     }
@@ -240,9 +240,10 @@ final class Browser {
     }
     /// WebKit has one cookie switch for the app, so it follows the page in front, as on Android. Pages
     /// behind it are covered by the rule list, which keeps cookies off their requests.
-    func followCookies(as host: String? = nil) {
+    /// [then] runs once the switch has been thrown: a page asked for sooner might be asked for the old way.
+    func followCookies(as host: String? = nil, then: @escaping @MainActor () -> Void = {}) {
         let h = host ?? front?.host ?? ""
-        WKWebsiteDataStore.default().httpCookieStore.setCookiePolicy(core.cookiesAllowed(h) ? .allow : .disallow) {}
+        WKWebsiteDataStore.default().httpCookieStore.setCookiePolicy(core.cookiesAllowed(h) ? .allow : .disallow) { then() }
     }
     /// Throws away whatever sites that aren't allowed have stored.
     func sweep() async {

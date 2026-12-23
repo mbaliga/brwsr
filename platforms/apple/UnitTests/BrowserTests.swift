@@ -91,7 +91,15 @@ final class BrowserTests: XCTestCase {
         XCTAssertFalse(sent, "a cookie went out")
 
         await browser.setCookies(true, "localhost")
-        try await until("cookie kept once allowed") { (await self.inPage(p, "document.cookie") as? String ?? "").contains("fromserver=1") }
+        do {
+            try await until("cookie kept once allowed") { (await self.inPage(p, "document.cookie") as? String ?? "").contains("fromserver=1") }
+        } catch {
+            let store = WKWebsiteDataStore.default().httpCookieStore
+            let policy = await withCheckedContinuation { c in store.getCookiePolicy { c.resume(returning: $0.rawValue) } }
+            let jar = await store.allCookies().map(\.name), seen = await inPage(p, "document.cookie") as? String ?? "nothing"
+            XCTFail("the page sees \(seen), the jar holds \(jar), the policy is \(policy), and the site was sent \(try await log().suffix(4))")
+            throw error
+        }
         let from = try await log().count
         p = try await open("/four")
         sent = try await log().dropFirst(from).contains { ($0["cookie"] as? String ?? "").contains("fromserver=1") }

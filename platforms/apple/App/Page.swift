@@ -253,9 +253,8 @@ extension Page: WKNavigationDelegate {
         }
         going = u
         block(for: u)
-        browser.followCookies(as: h)
         p.allowsContentJavaScript = !(browser.core.rule(for: h)["jsOff"] as? Bool ?? false)
-        done(.allow, p)
+        browser.followCookies(as: h) { done(.allow, p) }
     }
 
     func webView(_ w: WKWebView, decidePolicyFor r: WKNavigationResponse, decisionHandler done: @escaping @MainActor (WKNavigationResponsePolicy) -> Void) {
