@@ -52,7 +52,8 @@ jobs:
           set -o pipefail
           xcodebuild test-without-building -project platforms/apple/brwsr.xcodeproj -scheme brwsr -destination "id=$dev" -derivedDataPath build/ios -resultBundlePath build/ios.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error|Test Case|TEST|Executed|brwsr:" | head -120
       - name: Pictures
-        if: always()
+        # Only with "[pictures]" in the pull request's text: they go into the log, as base64.
+        if: ${{ !cancelled() && contains(github.event.pull_request.body, '[pictures]') }}
         run: |
           mkdir -p shots && xcrun xcresulttool export attachments --path build/ios.xcresult --output-path shots >/dev/null 2>&1 || true
           python3 - <<'PY'

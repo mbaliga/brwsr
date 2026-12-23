@@ -162,7 +162,6 @@ private slots:
         QVERIFY(!engine_->rootObjects().isEmpty());
         win_ = qobject_cast<QQuickWindow*>(engine_->rootObjects().first());
         QVERIFY(win_);
-        if (!qEnvironmentVariableIsEmpty("BRWSR_SIZE")) { const auto s = qEnvironmentVariable("BRWSR_SIZE").split(QLatin1Char('x')); win_->resize(s[0].toInt(), s[1].toInt()); }
         win_->requestActivate();
         QVERIFY(QTest::qWaitForWindowExposed(win_));
         shell_->start(false);
@@ -414,6 +413,8 @@ private slots:
         QTest::keyClick(win_, Qt::Key_Up, Qt::AltModifier);
         QTRY_COMPARE(eval(QStringLiteral("onWall")).toBool(), true);
         QTRY_COMPARE_WITH_TIMEOUT(eval(QStringLiteral("current.picture.toString() !== ''")).toBool(), true, 8000);
+        // It fades in, and takes nothing from the mouse before it can be seen.
+        QTRY_COMPARE(item("wall")->opacity(), 1.0);
         picture("12-wall");
         const int cols = shell_->cols();
         QWheelEvent w(QPointF(300, 300), win_->mapToGlobal(QPoint(300, 300)), {}, QPoint(0, 120), Qt::NoButton, Qt::ControlModifier, Qt::NoScrollPhase, false);

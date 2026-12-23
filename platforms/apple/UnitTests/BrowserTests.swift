@@ -29,9 +29,19 @@ final class BrowserTests: XCTestCase {
         return p
     }
     private func inPage(_ p: Page, _ js: String) async -> Any? { try? await p.web?.evaluateJavaScript(js, in: nil, contentWorld: .page) }
+    /// What the site was asked for so far. Read with a web view of its own: outside of one, iOS may refuse plain http.
     private func log() async throws -> [[String: Any]] {
-        let (d, _) = try await URLSession(configuration: .ephemeral).data(from: URL(string: site + "/log")!)
-        return try JSONSerialization.jsonObject(with: d) as? [[String: Any]] ?? []
+        let c = WKWebViewConfiguration()
+        c.websiteDataStore = .nonPersistent()
+        let w = WKWebView(frame: .zero, configuration: c)
+        w.load(URLRequest(url: URL(string: site + "/log")!))
+        var text = ""
+        try await until("read the site's log") {
+            guard !w.isLoading, w.url?.path() == "/log" else { return false }
+            text = (try? await w.evaluateJavaScript("document.body.innerText")) as? String ?? ""
+            return text.hasPrefix("[") && text.hasSuffix("]")
+        }
+        return try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [[String: Any]] ?? []
     }
 
     func testBuiltInListIsTakenByWebKit() {

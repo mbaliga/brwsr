@@ -63,8 +63,8 @@ jobs:
           echo "BRWSR_HUB=$PWD/platforms/qt/qml/Hub.qml" >> "$GITHUB_ENV"
       - name: The app, driven by clicks and keys
         env:
-          # Started by hand, the job also prints what it saw, as base64 pictures.
-          BRWSR_PICTURES: ${{ github.event_name == 'workflow_dispatch' && runner.temp || '' }}
+          # With "[pictures]" in the pull request's text, the log also holds what was on screen, as base64.
+          BRWSR_PICTURES: ${{ contains(github.event.pull_request.body, '[pictures]') && runner.temp || '' }}
         run: xvfb-run -a -s "-screen 0 1280x900x24" build/qt/test_app 2>&1 | grep -vE 'libva|dbus|MESA|gpu_|ERROR:' 
         shell: bash -o pipefail {0}
       - name: The .deb
