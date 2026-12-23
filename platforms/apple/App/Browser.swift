@@ -202,7 +202,10 @@ final class Browser {
         else { stopTools() }
     }
     /// A light page right up to the clock: then the clock is dark.
-    var light: Bool { !onWall && pill == nil && question == nil && !finding && current?.problem == nil && current?.light == true }
+    var light: Bool {
+        guard !onWall, pill == nil, question == nil, let p = current, p.problem == nil, p.light else { return false }
+        return atBottom || !(zapping || finding || asking != nil)       // with the orb at the top, their dark strip is there
+    }
 
     // MARK: tools
 

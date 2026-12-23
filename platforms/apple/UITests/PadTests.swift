@@ -32,8 +32,9 @@ final class PadTests: XCTestCase {
     private func press(_ k: XCUIKeyboardKey, _ m: XCUIElement.KeyModifierFlags = []) { app.typeKey(k, modifierFlags: m); wait(0.7) }
     private func press(_ k: String, _ m: XCUIElement.KeyModifierFlags = []) { app.typeKey(k, modifierFlags: m); wait(0.7) }
     private func go(_ path: String, _ title: String) {
-        press("l", .command)
-        XCTAssertTrue(address.waitForExistence(timeout: 5), "⌘L asks for an address")
+        // Just after a start the simulator loses keys, so it gets a second chance to hear this one.
+        for i in 1...3 where !address.exists { press("l", .command); if !address.waitForExistence(timeout: 4) { print("brwsr pad: ⌘L not heard,", i) } }
+        XCTAssertTrue(address.exists, "⌘L asks for an address")
         wait(0.6)
         app.typeText("localhost:18080/" + path + "\n")
         XCTAssertTrue(app.webViews.staticTexts[title].firstMatch.waitForExistence(timeout: 90), title)
@@ -53,7 +54,9 @@ final class PadTests: XCTestCase {
         orb.tap()
         XCTAssertTrue(app.buttons["Menu"].waitForExistence(timeout: 5))
         picture("04-address-side")
-        XCTAssertGreaterThan(app.buttons["Go"].frame.maxX, window.width - 110, "the bar opens where the orb was")
+        // The keyboard has a Go of its own.
+        let ends = app.buttons.matching(identifier: "Go").allElementsBoundByIndex.map(\.frame).filter { abs($0.height - 54) < 2 }.map(\.maxX)
+        XCTAssertGreaterThan(ends.max() ?? 0, window.width - 110, "the bar opens where the orb was")
         app.buttons["Menu"].tap()
         picture("05-menu-side")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'This site'")).firstMatch.tap()

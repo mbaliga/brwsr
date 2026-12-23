@@ -51,6 +51,9 @@ jobs:
           for i in $(seq 30); do grep -q ready site.log && break; sleep 1; done
           grep -q ready site.log || { cat site.log; exit 1; }
           dev=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone') and 'SE' not in x['name']][-1])")
+          # Started, and WebKit woken, before the first test begins to count seconds.
+          xcrun simctl boot "$dev" && xcrun simctl bootstatus "$dev" | tail -1
+          xcrun simctl openurl "$dev" http://localhost:18080/log && sleep 15 || true
           bad=0
           xcodebuild test-without-building -project platforms/apple/brwsr.xcodeproj -scheme brwsr -destination "id=$dev" -derivedDataPath build/ios -resultBundlePath build/ios.xcresult CODE_SIGNING_ALLOWED=NO > test.log 2>&1 || bad=$?
           # WebKit talks a great deal. What matters: each test and how it went, and why one failed.

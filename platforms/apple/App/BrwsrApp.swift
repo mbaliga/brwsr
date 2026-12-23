@@ -23,6 +23,8 @@ struct BrwsrApp: App {
         // Unit tests run inside the app and bring their own browser: this one would fight it over WebKit's one store.
         if NSClassFromString("XCTestCase") != nil { return }
         #endif
+        // brwsr is dark, whatever the page it is laid over.
+        UITextField.appearance().keyboardAppearance = .dark
         Task { await b.start(fetch: !test) }
     }
 
