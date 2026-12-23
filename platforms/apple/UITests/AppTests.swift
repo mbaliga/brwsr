@@ -18,12 +18,17 @@ final class AppTests: XCTestCase {
         add(a)
     }
     private var orb: XCUIElement { app.descendants(matching: .any)["orb"].firstMatch }
+    /// Types once the field has the keyboard, as a person would.
+    private func type(_ text: String, into f: XCUIElement) {
+        let ready = expectation(for: NSPredicate(format: "hasKeyboardFocus == true"), evaluatedWith: f)
+        wait(for: [ready], timeout: 10)
+        f.typeText(text)
+    }
     private func go(_ address: String) {
         orb.tap()
         let f = app.textFields["address"]
         XCTAssertTrue(f.waitForExistence(timeout: 5))
-        Thread.sleep(forTimeInterval: 0.6)
-        f.typeText(address + "\n")
+        type(address + "\n", into: f)
     }
     private func pull(_ x: Double, _ y: Double) {
         let c = orb.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
@@ -65,7 +70,7 @@ final class AppTests: XCTestCase {
         XCTAssertLessThan(tile.frame.width, wide * 0.8, "a pinch puts more pages to a row")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Close '")).firstMatch.tap()
         orb.tap()
-        app.textFields["address"].typeText("moss")
+        type("moss", into: app.textFields["address"])
         picture("8-address")
     }
 }

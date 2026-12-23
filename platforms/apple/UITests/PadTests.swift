@@ -35,10 +35,23 @@ final class PadTests: XCTestCase {
         // Just after a start the simulator loses keys, so it gets a second chance to hear this one.
         for i in 1...3 where !address.exists { press("l", .command); if !address.waitForExistence(timeout: 4) { print("brwsr pad: ⌘L not heard,", i) } }
         XCTAssertTrue(address.exists, "⌘L asks for an address")
-        wait(0.6)
-        app.typeText("localhost:18080/" + path + "\n")
+        type("localhost:18080/" + path + "\n", into: address)
         XCTAssertTrue(app.webViews.staticTexts[title].firstMatch.waitForExistence(timeout: 90), title)
     }
+    /// Types once the field has the keyboard, as a person would.
+    private func type(_ text: String, into f: XCUIElement) {
+        let ready = expectation(for: NSPredicate(format: "hasKeyboardFocus == true"), evaluatedWith: f)
+        wait(for: [ready], timeout: 10)
+        f.typeText(text)
+    }
+    /// Esc. What should be there after it is looked for; when it isn't, the walk goes on by another way.
+    private func esc(_ what: String, until done: () -> Bool, otherwise: () -> Void) {
+        press(.escape)
+        for _ in 0..<8 where !done() { wait(0.5) }
+        XCTAssertTrue(done(), what)
+        if !done() { otherwise(); wait(1) }
+    }
+    private func outside() { app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.12)).tap() }
     private func beside() { app.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.5)).tap(); wait(1) }
 
     func testAWideScreen() {
@@ -66,8 +79,7 @@ final class PadTests: XCTestCase {
         picture("07-settings-side")
         turn(.portrait)
         picture("08-settings")
-        press(.escape)
-        XCTAssertTrue(orb.waitForExistence(timeout: 5), "Esc closes the menu")
+        esc("Esc closes the menu", until: { orb.exists }, otherwise: outside)
         picture("09-page")
 
         // Up on the orb: the share sheet, out of the orb. On a tablet kept in light.
@@ -84,15 +96,13 @@ final class PadTests: XCTestCase {
         // A keyboard.
         go("two", "A field guide to moss")
         press("f", .command)
-        app.typeText("report")
+        type("report", into: app.textFields["find"])
         picture("11-find")
-        press(.escape)
-        XCTAssertTrue(orb.waitForExistence(timeout: 5), "Esc ends find")
+        esc("Esc ends find", until: { orb.exists }, otherwise: { app.buttons["Done"].tap() })
         press("x", [.command, .shift])
         app.webViews.staticTexts["A field guide to moss"].firstMatch.tap()
         picture("12-zap")
-        press(.escape)
-        XCTAssertTrue(orb.waitForExistence(timeout: 5), "Esc ends zapping")
+        esc("Esc ends zapping", until: { orb.exists }, otherwise: { app.buttons["Done"].tap() })
         press("[", .command)
         XCTAssertTrue(app.webViews.staticTexts["Harbour notes"].firstMatch.waitForExistence(timeout: 20), "⌘[ goes back")
         for (p, t) in [("three", "Kiln diary"), ("four", "Night trains"), ("five", "Sunday market")] {
@@ -115,21 +125,17 @@ final class PadTests: XCTestCase {
 
         // The address by keyboard: down is towards the bar, up is away from it.
         press("l", .command)
-        wait(0.6)
-        app.typeText("no")
+        type("no", into: address)
         wait(1)
         press(.upArrow)
         picture("16-found")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "selected == true")).firstMatch.exists, "the arrows choose")
-        press(.escape)
-        XCTAssertFalse(address.exists, "Esc closes the address")
+        esc("Esc closes the address", until: { !address.exists }, otherwise: outside)
         press("l", .command)
-        wait(0.6)
-        app.typeText("localhost:18080/ask\n")
+        type("localhost:18080/ask\n", into: address)
         XCTAssertTrue(app.staticTexts["Delete it all?"].waitForExistence(timeout: 20))
         picture("17-question")
-        press(.escape)
-        XCTAssertFalse(app.staticTexts["Delete it all?"].exists, "Esc says no")
+        esc("Esc says no", until: { !app.staticTexts["Delete it all?"].exists }, otherwise: { app.buttons["Cancel"].tap() })
     }
 
     func testThenANarrowWindow() {

@@ -26,7 +26,7 @@ struct AskBar: View {
         Strip(atBottom: atBottom, safe: safe) {
             Text(asking.title).font(.system(size: 18)).foregroundStyle(Ink.text).lineLimit(2).truncationMode(.middle)
             Text(asking.note).font(.system(size: 13)).foregroundStyle(Ink.dim).lineLimit(1)
-            HStack(spacing: 6) { Chip(text: asking.yes, accent: true) { answer(true) }; Chip(text: asking.no) { answer(false) }.keyboardShortcut(.cancelAction) }
+            HStack(spacing: 6) { Chip(text: asking.yes, accent: true) { answer(true) }; Chip(text: asking.no) { answer(false) } }
         }
     }
 }
@@ -46,7 +46,7 @@ struct QuestionView: View {
             if sign { field(SecureField("", text: $secret)) }
             HStack(spacing: 6) {
                 Chip(text: sign ? "Sign in" : "OK", accent: true) { answer(true, line, secret) }
-                if question.kind != .alert { Chip(text: "Cancel") { answer(false, "", "") }.keyboardShortcut(.cancelAction) }
+                if question.kind != .alert { Chip(text: "Cancel") { answer(false, "", "") } }
             }
         }
         .frame(maxWidth: 420, alignment: .leading).padding(32)
@@ -55,6 +55,7 @@ struct QuestionView: View {
     }
     private func field(_ f: some View) -> some View {
         f.textInputAutocapitalization(.never).autocorrectionDisabled().foregroundStyle(Ink.text).tint(Ink.accent)
+            .onKeyPress(.escape) { answer(false, "", ""); return .handled }
             .padding(.horizontal, 18).frame(height: 48).background(Capsule().fill(Ink.groove))
     }
 }
@@ -103,7 +104,7 @@ struct ZapBar: View {
                     if byText { Chip(text: "Wider") { up += 1; search() } }
                     if byText, up > 0 { Chip(text: "Narrower") { up -= 1; search() } }
                     Chip(text: "Point instead") { searching = false; query = ""; call("search('',0)") }
-                    Chip(text: "Done") { browser.stopTools() }.keyboardShortcut(.cancelAction)
+                    Chip(text: "Done") { browser.stopTools() }
                 }
             } else {
                 Text(page.zapped?.desc ?? "Tap anything on the page").font(.system(size: 14, design: page.zapped == nil ? .default : .monospaced)).foregroundStyle(page.zapped == nil ? Ink.dim : Ink.text).lineLimit(1)
@@ -114,7 +115,7 @@ struct ZapBar: View {
                     Chip(text: "Wider", enabled: on) { call("parent()") }
                     Chip(text: "Narrower", enabled: on) { call("child()") }
                     Chip(text: "Search") { searching = true; typing = true }
-                    Chip(text: "Done") { browser.stopTools() }.keyboardShortcut(.cancelAction)
+                    Chip(text: "Done") { browser.stopTools() }
                 }
             }
         }
@@ -137,14 +138,14 @@ struct FindBar: View {
     var body: some View {
         Strip(atBottom: browser.atBottom, safe: safe) {
             TextField("", text: $words, prompt: Text("Find on page").foregroundStyle(Ink.faint))
-                .textInputAutocapitalization(.never).autocorrectionDisabled().foregroundStyle(missing ? Ink.warning : Ink.text).tint(Ink.accent).focused($typing).submitLabel(.search)
+                .textInputAutocapitalization(.never).autocorrectionDisabled().foregroundStyle(missing ? Ink.warning : Ink.text).tint(Ink.accent).focused($typing).submitLabel(.search).accessibilityIdentifier("find")
                 .onKeyPress(.escape) { browser.stopTools(); return .handled }
                 .padding(.horizontal, 18).frame(height: 46).background(Capsule().fill(Ink.groove))
                 .onSubmit { look(false) }.onChange(of: words) { _, _ in look(false) }
             HStack(spacing: 4) {
                 Chip(text: "Next") { look(false) }
                 Chip(text: "Previous") { look(true) }
-                Chip(text: "Done") { browser.stopTools() }.keyboardShortcut(.cancelAction)
+                Chip(text: "Done") { browser.stopTools() }
             }
         }
         .onAppear { typing = true }

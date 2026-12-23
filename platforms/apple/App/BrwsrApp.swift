@@ -23,14 +23,13 @@ struct BrwsrApp: App {
         // Unit tests run inside the app and bring their own browser: this one would fight it over WebKit's one store.
         if NSClassFromString("XCTestCase") != nil { return }
         #endif
-        // brwsr is dark, whatever the page it is laid over.
-        UITextField.appearance().keyboardAppearance = .dark
         Task { await b.start(fetch: !test) }
     }
 
     var body: some Scene {
         WindowGroup {
             Shell(browser: browser)
+                .environment(\.colorScheme, .dark)
                 .preferredColorScheme(browser.light ? .light : .dark)     // brwsr's own colours are the same in both
                 .onOpenURL { browser.openNew($0.absoluteString) }
         }
@@ -62,7 +61,6 @@ struct Keys: Commands {
             Button("Usual Size") { browser.size(0) }.keyboardShortcut("0")
             Button("Find on Page") { if browser.front != nil { browser.stopTools(); browser.finding = true } }.keyboardShortcut("f")
             Button("Read Mode") { if let p = browser.front { p.read(!p.reading) } }.keyboardShortcut("r", modifiers: [.command, .shift])
-            Button("Close What Is Open") { browser.escape() }.keyboardShortcut(.escape, modifiers: []).disabled(!browser.open)
             Button("Zap an Element") { browser.zap() }.keyboardShortcut("x", modifiers: [.command, .shift])
         }
     }

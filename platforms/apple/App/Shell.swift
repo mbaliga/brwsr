@@ -28,6 +28,8 @@ struct Shell: View {
                 if browser.pill != nil { Pill(browser: browser, inset: inset, safe: safe, size: full).transition(.opacity) }
                 if let a = browser.asking { AskBar(asking: a, atBottom: browser.atBottom, safe: safe) { ok in browser.asking = nil; a.answer(ok) } }
                 if let q = browser.question { QuestionView(question: q) { ok, a, b in browser.question = nil; q.answer(ok, a, b) } }
+                // Fields take the keyboard, and Esc with it. Everything else that opens needs someone to hear it.
+                if esc { Esc { browser.escape() }.frame(width: 0, height: 0) }
                 if !browser.toast.isEmpty {
                     Text(browser.toast).font(.system(size: 15)).foregroundStyle(Ink.text)
                         .padding(.horizontal, 20).padding(.vertical, 12)
@@ -38,6 +40,8 @@ struct Shell: View {
             }
             .frame(width: full.width, height: full.height)
             .ignoresSafeArea()
+            // Only the page, on a page. But a window keeps the buttons it is moved and closed with.
+            .persistentSystemOverlays(browser.onWall || above > 0 ? .automatic : .hidden)
             // A phone on its side is wide too, but has no height to go with it.
             .onChange(of: full.width >= 700 && full.height >= 500, initial: true) { _, wide in browser.settings.wide = wide }
             .animation(.easeOut(duration: 0.17), value: browser.onWall)
@@ -46,7 +50,11 @@ struct Shell: View {
         }
         .ignoresSafeArea(.keyboard, edges: browser.pill == nil && !browser.zapping && !browser.finding && browser.question == nil ? .all : [])
         .background(Ink.near)
-        .persistentSystemOverlays(browser.onWall ? .automatic : .hidden)
+    }
+
+    private var esc: Bool {
+        if case .address = browser.pill { return false }
+        return browser.pill != nil || browser.zapping || browser.asking != nil || browser.question.map { $0.kind == .alert || $0.kind == .confirm } == true
     }
 
     /// How far down the buttons reach that iPadOS puts in the corner of a window.
@@ -82,6 +90,29 @@ struct Key: View {
     var with: EventModifiers = []
     let action: () -> Void
     var body: some View { Button(name, action: action).keyboardShortcut(key, modifiers: with).opacity(0).accessibilityHidden(true) }
+}
+
+/// Holds the keyboard while it is there, for Esc.
+struct Esc: UIViewRepresentable {
+    let action: () -> Void
+
+    final class Ear: UIView {
+        var action: () -> Void = {}
+        override var canBecomeFirstResponder: Bool { true }
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if window != nil { DispatchQueue.main.async { [weak self] in self?.becomeFirstResponder() } }
+        }
+        override var keyCommands: [UIKeyCommand]? {
+            let k = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(pressed))
+            k.wantsPriorityOverSystemBehavior = true
+            return [k]
+        }
+        @objc private func pressed() { action() }
+    }
+
+    func makeUIView(context: Context) -> Ear { Ear() }
+    func updateUIView(_ v: Ear, context: Context) { v.action = action }
 }
 
 /// Shows whichever page is in front; the others keep their web view but leave the screen.

@@ -72,6 +72,8 @@ struct Pill: View {
         first = text
         edited = false
         typing = true
+        // Asked for while it is still appearing, the keyboard now and then doesn't come.
+        Task { try? await Task.sleep(for: .milliseconds(300)); if isAddress, !typing { typing = true } }
     }
 
     private var row: some View {
@@ -86,7 +88,11 @@ struct Pill: View {
                 .onKeyPress(.downArrow) { move(1) }
                 .onKeyPress(.escape) { close(); return .handled }
                 .onChange(of: text) { _, t in if t != first { edited = true } }
-                .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { n in (n.object as? UITextField)?.selectAll(nil) }
+                .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { n in
+                    guard let f = n.object as? UITextField else { return }
+                    f.selectAll(nil)
+                    if f.keyboardAppearance != .dark { f.keyboardAppearance = .dark; f.reloadInputViews() }     // also over a light page
+                }
                 .onChange(of: typing) { _, on in if on, browser.pill == .menu { browser.pill = .address(nil) } }
             if !text.isEmpty, isAddress { RoundButton(symbol: "xmark", label: "Clear", size: 34, bare: true) { text = ""; edited = true; typing = true } }
         }

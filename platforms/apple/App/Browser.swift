@@ -193,8 +193,7 @@ final class Browser {
         say("\(Int(z))%")
     }
 
-    /// Is there something Esc would close?
-    var open: Bool { question != nil || asking != nil || pill != nil || zapping || finding }
+    /// Esc closes what is on top, and says no to a question.
     func escape() {
         if let q = question { question = nil; q.answer(false, "", "") }
         else if let a = asking { asking = nil; a.answer(false) }
