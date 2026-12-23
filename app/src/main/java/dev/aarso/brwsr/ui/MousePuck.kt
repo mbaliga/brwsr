@@ -318,7 +318,7 @@ private fun DrawScope.drawPuck(knob: Offset, ballPhase: Offset, pressed: Set<Puc
     val c = center
     val dark = Color(0xFF2B2B2E)
     val light = Color(0xFFD9D9D9)
-    fun shade(base: Color, zone: PuckZone) = if (zone in pressed) lerp(base, Color(0xFF8E7BFF), .35f) else base
+    fun shade(base: Color, zone: PuckZone) = if (zone in pressed) lerp(base, Ink.Accent, .35f) else base
 
     // Left/right (light) and top/bottom (dark) segments, split on the diagonals.
     drawArc(shade(light, PuckZone.Right), -45f, 90f, useCenter = true, topLeft = Offset.Zero, size = size)
@@ -329,7 +329,7 @@ private fun DrawScope.drawPuck(knob: Offset, ballPhase: Offset, pressed: Set<Puc
 
     // Primary button mark: a small accent dot near the rim (handedness, without a word).
     val px = if (primaryLeft) c.x - r * .8f else c.x + r * .8f
-    drawCircle(Color(0xFF8E7BFF), r * .045f, Offset(px, c.y))
+    drawCircle(Ink.Accent, r * .045f, Offset(px, c.y))
 
     // Scroll-wheel ridges on the top segment.
     for (i in -1..1) {

@@ -23,12 +23,16 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
+import dev.aarso.brwsr.core.ThemeFile
+import dev.aarso.brwsr.core.luminance
 import dev.aarso.brwsr.ui.BrwsrScreen
 import dev.aarso.brwsr.ui.BrwsrTheme
+import dev.aarso.brwsr.ui.Ink
 import dev.aarso.brwsr.ui.ScreenActions
 import dev.aarso.brwsr.web.Browser
 import dev.aarso.brwsr.web.BrowserHost
@@ -70,7 +74,16 @@ class MainActivity : ComponentActivity(), BrowserHost {
         val replayed = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (!replayed) handleIntent(intent)
 
+        Ink.wear(ThemeFile.parseOrNull(app.settings.themeJson))
         setContent {
+            // The clock and battery sit on brwsr's own ground, whatever the phone's mode is.
+            val lightGround = luminance(Ink.Void.toArgb()) > 0.18
+            LaunchedEffect(lightGround) {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = lightGround
+                    isAppearanceLightNavigationBars = lightGround
+                }
+            }
             BrwsrTheme {
                 LaunchedEffect(app.settings.immersive) { applyImmersive(app.settings.immersive) }
                 BrwsrScreen(

@@ -153,7 +153,7 @@ fun Chip(text: String, accent: Boolean = false, enabled: Boolean = true, onClick
             text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1,
             color = when {
                 !enabled -> Ink.TextFaint
-                accent -> Ink.Near
+                accent -> Ink.OnAccent
                 else -> Ink.Text
             },
         )

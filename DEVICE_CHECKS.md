@@ -14,3 +14,4 @@ For the release APK, on your phone. None of these has been run on a device.
 10. **Files.** Tap a PDF or image download. The bar asks first; Save puts it in Downloads. Upload a photo somewhere.
 11. **Desktop site.** Turn it on. The puck moves the cursor, the buttons click, the right one opens the page's own menu, the wheel scrolls.
 12. **Keyboard and video.** Tap a text box near the bottom of a page: it stays above the keyboard. Play a video full screen, then go back: only the video closes. Leave the app with sound playing: it stops.
+13. **Theme file.** Save one from `asystemofcells.dev/themes/maker` and open it in Settings, Theme file. The whole file shows first; after "Use" the wall, orb, menus and sheets change at once and stay after a restart. Going back to brwsr's own colours undoes it. A photo is refused with a reason. The clock stays readable with the phone in light mode.

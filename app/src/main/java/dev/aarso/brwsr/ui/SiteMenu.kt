@@ -95,7 +95,7 @@ fun SiteMenu(
                                 .background(if (rule.nakd) Ink.Accent else Ink.Groove)
                                 .clickable { onNakd(!rule.nakd, true) }
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
-                        ) { Text("Always", color = if (rule.nakd) Ink.Near else Ink.TextDim, fontSize = 12.sp) }
+                        ) { Text("Always", color = if (rule.nakd) Ink.OnAccent else Ink.TextDim, fontSize = 12.sp) }
                     },
                 )
                 ToggleRow("Desktop site", tab.desktop, detail = if (tab.desktop) "Trackball puck on" else null, onChange = onDesktop)

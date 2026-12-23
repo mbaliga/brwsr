@@ -21,6 +21,9 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,25 +34,93 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.aarso.brwsr.core.ThemeColors
+import dev.aarso.brwsr.core.ThemeFile
+import dev.aarso.brwsr.core.inkOn
+import dev.aarso.brwsr.core.mix
 
-/** brwsr's palette: near-black materials, warm ink, one violet accent. */
+/** The colours of brwsr's own interface. The defaults are its palette: near-black materials, warm ink, one violet accent. */
+data class InkColors(
+    val void: Color = Color(0xFF000000),
+    val near: Color = Color(0xFF0A0809),
+    val raised: Color = Color(0xFF121212),
+    val surface: Color = Color(0xFF16161A),
+    val surfaceRaised: Color = Color(0xFF212128),
+    val surfaceHigh: Color = Color(0xFF2C2C34),
+    val groove: Color = Color(0xFF050506),
+    val edge: Color = Color(0xFF3A3A44),
+    val rim: Color = Color(0x29FFFFFF),
+    val hairline: Color = Color(0x14FFFFFF),
+    val text: Color = Color(0xEBECE8E4),
+    val textDim: Color = Color(0x8AECE8E4),
+    val textFaint: Color = Color(0x45ECE8E4),
+    val accent: Color = Color(0xFF8E7BFF),
+    val accentBright: Color = Color(0xFFA593FF),
+    val onAccent: Color = Color(0xFF0A0809),
+    val wall: List<Color> = listOf(Color(0xFF050506), Color(0xFF0C0C10), Color(0xFF020203)),
+    /** Drop-down menus, which Material draws. */
+    val menu: Color = Color(0xFF211F26),
+)
+
+/**
+ * brwsr is always dark, so it wears the file's dark half: `background` behind everything, `surface`
+ * and `surfaceVariant` for panels and controls, `onSurface` for text and `primary` for the accent.
+ * The rest is mixed from those. `secondary`, `tertiary` and the light half are not used.
+ */
+fun ThemeColors.toInk(): InkColors {
+    val ink = Color(onSurface)
+    return InkColors(
+        void = Color(background),
+        near = Color(background),
+        raised = Color(surface),
+        surface = Color(surface),
+        surfaceRaised = Color(mix(surface, surfaceVariant, .5f)),
+        surfaceHigh = Color(surfaceVariant),
+        groove = Color(background),
+        edge = Color(mix(surfaceVariant, onSurface, .2f)),
+        rim = ink.copy(alpha = .16f),
+        hairline = ink.copy(alpha = .08f),
+        text = ink,
+        textDim = ink.copy(alpha = .65f),
+        textFaint = ink.copy(alpha = .42f),
+        accent = Color(primary),
+        accentBright = Color(mix(primary, onSurface, .25f)),
+        onAccent = Color(inkOn(primary)),
+        wall = listOf(Color(background), Color(mix(background, surface, .5f)), Color(background)),
+        menu = Color(mix(surface, surfaceVariant, .5f)),
+    )
+}
+
+/** The palette in use. Reads are observed, so a new theme redraws what is on screen. */
 object Ink {
-    val Void = Color(0xFF000000)
-    val Near = Color(0xFF0A0809)
-    val Raised = Color(0xFF121212)
-    val Surface = Color(0xFF16161A)
-    val SurfaceRaised = Color(0xFF212128)
-    val SurfaceHigh = Color(0xFF2C2C34)
-    val Groove = Color(0xFF050506)
-    val Edge = Color(0xFF3A3A44)
-    val Rim = Color(0x29FFFFFF)
-    val Hairline = Color(0x14FFFFFF)
-    val Text = Color(0xEBECE8E4)
-    val TextDim = Color(0x8AECE8E4)
-    val TextFaint = Color(0x45ECE8E4)
+    private var colors by mutableStateOf(InkColors())
+
+    /** Wears [theme], or brwsr's own colours when null. */
+    fun wear(theme: ThemeFile?) { colors = theme?.dark?.toInk() ?: InkColors() }
+
+    val Void get() = colors.void
+    val Near get() = colors.near
+    val Raised get() = colors.raised
+    val Surface get() = colors.surface
+    val SurfaceRaised get() = colors.surfaceRaised
+    val SurfaceHigh get() = colors.surfaceHigh
+    val Groove get() = colors.groove
+    val Edge get() = colors.edge
+    val Rim get() = colors.rim
+    val Hairline get() = colors.hairline
+    val Text get() = colors.text
+    val TextDim get() = colors.textDim
+    val TextFaint get() = colors.textFaint
+    val Accent get() = colors.accent
+    val AccentBright get() = colors.accentBright
+    val OnAccent get() = colors.onAccent
+    val Wall get() = colors.wall
+    val Menu get() = colors.menu
+
+    // The same in every theme: the lit discs of the orb and puck, text over a page's picture, and warnings.
     val Light = Color(0xFFD9D9D9)
-    val Accent = Color(0xFF8E7BFF)
-    val AccentBright = Color(0xFFA593FF)
+    val OnLight = Color(0xFF0A0809)
+    val OnPicture = Color(0xEBECE8E4)
     val Danger = Color(0xFFE5564B)
     val Warning = Color(0xFFE0941A)
     val Mono = FontFamily.Monospace
@@ -59,10 +130,10 @@ object Ink {
 fun BrwsrTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = darkColorScheme(
-            primary = Ink.Accent, onPrimary = Ink.Near, secondary = Ink.AccentBright,
+            primary = Ink.Accent, onPrimary = Ink.OnAccent, secondary = Ink.AccentBright,
             background = Ink.Void, surface = Ink.Raised, onSurface = Ink.Text, onBackground = Ink.Text,
             surfaceVariant = Ink.SurfaceRaised, onSurfaceVariant = Ink.TextDim, outline = Ink.Edge,
-            error = Ink.Danger,
+            surfaceContainer = Ink.Menu, error = Ink.Danger,
         ),
         content = content,
     )
@@ -125,7 +196,7 @@ fun ToggleRow(label: String, checked: Boolean, detail: String? = null, onChange:
         Switch(
             checked = checked, onCheckedChange = onChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Ink.Near, checkedTrackColor = Ink.Accent,
+                checkedThumbColor = Ink.OnAccent, checkedTrackColor = Ink.Accent,
                 uncheckedThumbColor = Ink.TextDim, uncheckedTrackColor = Ink.Groove, uncheckedBorderColor = Ink.Edge,
             ),
         )

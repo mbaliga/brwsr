@@ -95,6 +95,13 @@ Per site, kept on the phone: **colours** for the page, text and links, **font**,
 restore scrolling), **Hide images**, and a **CSS editor** that applies as you type. A second tab
 holds CSS for **all sites**.
 
+## Theme file
+
+Settings, **Theme file** puts your colours on brwsr's own interface: the wall, the orb, the menus and
+the sheets. It is the [colour file](https://asystemofcells.dev/themes/) that Fotoz, Runout and Fylz read.
+brwsr is always dark, so it uses the dark half. The whole file is shown before it is used, and pages
+keep their own colours.
+
 ## Read mode
 
 Only the article, as plain type on a dark sheet over the page. It is rebuilt from known tags, with
