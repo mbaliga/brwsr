@@ -74,7 +74,9 @@ class TestApp : public QObject {
     bool loaded(const QString& url, int ms = 20000) {
         const bool ok = QTest::qWaitFor([&] {
             QObject* p = page();
-            return p && p->property("url").toString() == url && p->property("progress").toInt() == 100 && eval(QStringLiteral("current.problem === null")).toBool() && !p->property("title").toString().isEmpty();
+            return p && p->property("url").toString() == url && p->property("progress").toInt() == 100 && eval(QStringLiteral("current.problem === null")).toBool() && !p->property("title").toString().isEmpty()
+                // The engine's own word for it: the end of the load before this one is not the end of this one.
+                && eval(QStringLiteral("!!current.view && !current.view.loading && current.view.url.toString() === current.url")).toBool();
         }, ms);
         if (!ok && page()) qWarning().noquote() << "waited for" << url << "but have" << eval(QStringLiteral("JSON.stringify([current.url, current.title, current.progress, current.problem])")).toString();
         return ok;
@@ -230,6 +232,7 @@ private slots:
         shell_->setCookies(QStringLiteral("localhost"), true);
         QMetaObject::invokeMethod(page(), "reload");
         QTRY_VERIFY_WITH_TIMEOUT(inPage(QStringLiteral("document.cookie")).toString().contains(QStringLiteral("fromserver=1")), 15000);
+        QVERIFY(loaded(kSite + QStringLiteral("/two")));   // to its end, where it sets a cookie of its own
         go(kSite + QStringLiteral("/three"));
         QVERIFY(loaded(kSite + QStringLiteral("/three")));
         QVERIFY(siteLog().last().toObject()[QStringLiteral("path")] == QStringLiteral("/log"));
