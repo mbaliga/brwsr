@@ -85,7 +85,7 @@ fun BrwsrScreen(browser: Browser, actions: ScreenActions) {
     // Where the wall's other pages take turns being drawn, so every card is live and not only the last.
     val stage = remember { FrameLayout(context) }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().background(Ink.Void)) {
         AndroidView(factory = { stage }, modifier = webArea)
         // The page.
         AndroidView(

@@ -171,11 +171,11 @@ fun OrbFace(
             contentAlignment = Alignment.Center,
         ) {
             if (glyph != null) {
-                GlyphIcon(glyph, Ink.Near)
+                GlyphIcon(glyph, if (armed) Ink.OnAccent else Ink.OnLight)
             } else if (icon != null) {
                 Image(icon, null, Modifier.size(20.dp).clip(CircleShape))
             } else if (letter.isNotEmpty()) {
-                Text(letter, color = Ink.Near, fontSize = 14.sp)
+                Text(letter, color = if (armed) Ink.OnAccent else Ink.OnLight, fontSize = 14.sp)
             }
         }
         if (progress in 1..99) {
@@ -465,7 +465,7 @@ fun Pill(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val go: @Composable () -> Unit = {
                     RoundButton(onClick = { onGo(field.text) }, filled = true) {
-                        Icon(Icons.Filled.ArrowForward, "Go", tint = Ink.Near)
+                        Icon(Icons.Filled.ArrowForward, "Go", tint = Ink.OnLight)
                     }
                 }
                 val hamburger: @Composable () -> Unit = {

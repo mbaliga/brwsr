@@ -55,4 +55,6 @@ dependencies {
     implementation(libs.crash.recovery)
 
     testImplementation(libs.junit)
+    // The android.jar that unit tests see only has stubs of org.json.
+    testImplementation(libs.org.json)
 }

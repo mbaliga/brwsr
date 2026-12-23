@@ -119,12 +119,12 @@ fun WallView(
     Box(
         modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF050506), Color(0xFF0C0C10), Color(0xFF020203))))
+            .background(Brush.verticalGradient(Ink.Wall))
             .drawBehind {
                 // A soft spotlight on the wall, and a faint glow where the floor would be.
                 drawRect(
                     Brush.radialGradient(
-                        listOf(Color(0x1F8E7BFF), Color.Transparent),
+                        listOf(Ink.Accent.copy(alpha = 0x1F / 255f), Color.Transparent),
                         center = Offset(size.width / 2f, size.height * .38f), radius = size.width * 1.1f,
                     ),
                 )
@@ -337,7 +337,7 @@ private fun BoxScope.AddressBar(item: WallItem, dense: Boolean) {
     ) {
         Text(
             item.subtitle.ifBlank { item.title },
-            color = Ink.Text, fontSize = if (dense) 9.sp else 12.sp, fontFamily = Ink.Mono, fontWeight = FontWeight.Medium,
+            color = Ink.OnPicture, fontSize = if (dense) 9.sp else 12.sp, fontFamily = Ink.Mono, fontWeight = FontWeight.Medium,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }

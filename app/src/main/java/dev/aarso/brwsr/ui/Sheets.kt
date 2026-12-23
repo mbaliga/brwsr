@@ -263,6 +263,9 @@ fun SettingsSheet(
         SectionLabel("Landing (no pages open)")
         Segmented(WallStyle.entries, settings.wallStyle, { it.label.substringBefore(' ') }, { settings.wallStyle = it })
 
+        SectionLabel("Theme")
+        ThemeRows(settings)
+
         SectionLabel("Search")
         Segmented(SearchEngine.entries, settings.searchEngine, { it.label.take(10) }, { settings.searchEngine = it })
         ToggleRow(

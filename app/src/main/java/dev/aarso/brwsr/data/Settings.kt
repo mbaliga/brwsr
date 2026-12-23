@@ -44,6 +44,8 @@ class Settings(context: Context) {
 
     // Global look.
     var globalCss by stringPref("globalCss", "")
+    /** The text of the theme file brwsr's own interface wears; empty for its own colours. */
+    var themeJson by stringPref("themeJson", "")
 
     // Desktop mode puck.
     var hand by enumPref("hand", Hand.Right)
