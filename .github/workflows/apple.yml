@@ -26,10 +26,11 @@ concurrency:
 jobs:
   apple:
     name: iPhone and iPad (simulator)
-    runs-on: macos-26
+    runs-on: macos-15          # it carries Xcode 26 too, and GitHub has more of these free than of macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
       - name: The core, on Apple's compiler
         run: |
           clang++ -std=c++17 -O1 platforms/core/src/*.cpp platforms/core/tests/test_core.cpp -o "$RUNNER_TEMP/test_core"
