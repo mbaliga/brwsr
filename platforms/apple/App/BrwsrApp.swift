@@ -29,7 +29,7 @@ struct BrwsrApp: App {
     var body: some Scene {
         WindowGroup {
             Shell(browser: browser)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(browser.light ? .light : .dark)     // brwsr's own colours are the same in both
                 .onOpenURL { browser.openNew($0.absoluteString) }
         }
         .onChange(of: phase) { _, p in if p == .background { browser.leave() } }
@@ -55,11 +55,12 @@ struct Keys: Commands {
             Button("All Pages") { if browser.onWall { if let c = browser.current { browser.select(c) } } else { browser.toWall() } }.keyboardShortcut(.upArrow, modifiers: .option)
             Button("Next Page") { browser.step(1) }.keyboardShortcut(.tab, modifiers: .control)
             Button("Previous Page") { browser.step(-1) }.keyboardShortcut(.tab, modifiers: [.control, .shift])
-            Button("Bigger") { browser.size(1) }.keyboardShortcut("+")
+            Button("Bigger") { browser.size(1) }.keyboardShortcut("=")
             Button("Smaller") { browser.size(-1) }.keyboardShortcut("-")
             Button("Usual Size") { browser.size(0) }.keyboardShortcut("0")
             Button("Find on Page") { if browser.front != nil { browser.stopTools(); browser.finding = true } }.keyboardShortcut("f")
             Button("Read Mode") { if let p = browser.front { p.read(!p.reading) } }.keyboardShortcut("r", modifiers: [.command, .shift])
+            Button("Close What Is Open") { browser.escape() }.keyboardShortcut(.escape, modifiers: []).disabled(!browser.open)
             Button("Zap an Element") { browser.zap() }.keyboardShortcut("x", modifiers: [.command, .shift])
         }
     }

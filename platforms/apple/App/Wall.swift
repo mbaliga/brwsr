@@ -15,7 +15,10 @@ struct Wall: View {
         let n = browser.settings.cols
         let w = size.width / CGFloat(n)
         let dense = w < 90
-        let h = w / BRCore.tileAspect(width: size.width, height: size.height)
+        // On a wide screen a few pages grow taller, to fill it.
+        let count = pages.isEmpty ? browser.core.topSites.count : pages.count, rows = max(1, (count + n - 1) / n)
+        let least = w / BRCore.tileAspect(width: size.width, height: size.height)
+        let h = browser.settings.wide ? max(least, min((size.height - safe.top) / CGFloat(rows), w * 1.5)) : least
         ScrollView(showsIndicators: false) {
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(w), spacing: 0), count: n), spacing: 0) {
                 if pages.isEmpty {

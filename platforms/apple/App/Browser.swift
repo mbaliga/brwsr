@@ -193,6 +193,17 @@ final class Browser {
         say("\(Int(z))%")
     }
 
+    /// Is there something Esc would close?
+    var open: Bool { question != nil || asking != nil || pill != nil || zapping || finding }
+    func escape() {
+        if let q = question { question = nil; q.answer(false, "", "") }
+        else if let a = asking { asking = nil; a.answer(false) }
+        else if pill != nil { pill = nil }
+        else { stopTools() }
+    }
+    /// A light page right up to the clock: then the clock is dark.
+    var light: Bool { !onWall && pill == nil && question == nil && !finding && current?.problem == nil && current?.light == true }
+
     // MARK: tools
 
     func zap() {

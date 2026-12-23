@@ -36,6 +36,12 @@ final class Page: NSObject, Identifiable {
     var pending = ""
     var opener: Page?
     var popup = false
+    /// What the page has behind it.
+    var ground = UIColor(Ink.near)
+    var light: Bool {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0
+        return ground.getRed(&r, green: &g, blue: &b, alpha: nil) && 0.3 * r + 0.59 * g + 0.11 * b > 0.55
+    }
 
     @ObservationIgnored private(set) var web: WKWebView?
     @ObservationIgnored let token = UUID().uuidString.replacingOccurrences(of: "-", with: "")
@@ -71,6 +77,7 @@ final class Page: NSObject, Identifiable {
         w.isOpaque = false
         w.backgroundColor = UIColor(Ink.near)
         w.underPageBackgroundColor = UIColor(Ink.near)
+        w.overrideUserInterfaceStyle = .dark            // sites that have a dark look give that one, whatever the clock is doing
         #if DEBUG
         w.isInspectable = true
         #endif
@@ -78,6 +85,7 @@ final class Page: NSObject, Identifiable {
             w.observe(\.title) { [weak self] w, _ in MainActor.assumeIsolated { self?.named(w.title ?? "") } },
             w.observe(\.estimatedProgress) { [weak self] w, _ in MainActor.assumeIsolated { self?.progress = w.estimatedProgress } },
             w.observe(\.canGoBack) { [weak self] w, _ in MainActor.assumeIsolated { self?.canGoBack = w.canGoBack } },
+            w.observe(\.underPageBackgroundColor) { [weak self] w, _ in MainActor.assumeIsolated { self?.grounded(w) } },
             w.observe(\.canGoForward) { [weak self] w, _ in MainActor.assumeIsolated { self?.canGoForward = w.canGoForward } },
             w.observe(\.url) { [weak self] w, _ in MainActor.assumeIsolated { self?.moved(w.url?.absoluteString ?? "") } },
         ]
@@ -184,6 +192,10 @@ final class Page: NSObject, Identifiable {
         if keep { browser.pictures.save(i, h, "page") }
     }
 
+    private func grounded(_ w: WKWebView) {
+        let c = w.underPageBackgroundColor ?? UIColor(Ink.near)
+        if c != ground { ground = c }
+    }
     private func named(_ t: String) {
         title = t
         if !t.isEmpty { browser.core.titled(url, title: t) }
@@ -281,6 +293,7 @@ extension Page: WKNavigationDelegate {
         w.isOpaque = true
         w.backgroundColor = .white
         w.underPageBackgroundColor = nil
+        grounded(w)
         w.pageZoom = CGFloat(browser.core.rule(for: host)["textZoom"] as? Double ?? 100) / 100
     }
     func webView(_ w: WKWebView, didFinish n: WKNavigation!) {

@@ -154,7 +154,10 @@ struct Pill: View {
                 .buttonStyle(.plain).contentShape(.hoverEffect, RoundedRectangle(cornerRadius: 14).inset(by: -12)).hoverEffect(.highlight)
                 .accessibilityAddTraits(r.id == chosen ? .isSelected : [])
             }
-            if all.isEmpty, !edited, page?.plain == true { Text("Not secure: this page came over plain http").font(.system(size: 13)).foregroundStyle(Ink.warning) }
+            if all.isEmpty, !edited, page?.plain == true {
+                Text("Not secure: this page came over plain http").font(.system(size: 13)).foregroundStyle(Ink.warning)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 68)      // over the address
+            }
         }
         .padding(.horizontal, 14)
     }

@@ -13,6 +13,7 @@ final class PadTests: XCTestCase {
         app.launchArguments = ["-fresh"]
         app.launch()
         XCTAssertTrue(orb.waitForExistence(timeout: 60))
+        wait(2)         // a key pressed sooner may be lost
         print("brwsr pad: window", window, "pointer", XCUIDevice.shared.supportsPointerInteraction)
     }
     private func picture(_ name: String) {
@@ -42,17 +43,18 @@ final class PadTests: XCTestCase {
     func testAWideScreen() {
         fill()
         picture("01-first-wall")
-        XCTAssertLessThan(tile.frame.width, window.width / 3, "a wide wall has more than a phone's two to a row")
+        XCTAssertLessThan(tile.frame.width, window.width / 3 + 1, "a wide wall has more than a phone's two to a row")
         turn(.landscapeLeft)
         picture("02-first-wall-side")
+        let last = app.buttons.matching(NSPredicate(format: "label CONTAINS ', '")).allElementsBoundByIndex.map(\.frame.maxY).max() ?? 0
+        XCTAssertGreaterThan(last, window.height * 0.9, "the first wall fills the screen")
         go("", "Harbour notes")
         picture("03-page-side")
         orb.tap()
         XCTAssertTrue(app.buttons["Menu"].waitForExistence(timeout: 5))
         picture("04-address-side")
-        let menu = app.buttons["Menu"]
-        XCTAssertGreaterThan(menu.frame.maxX, window.width - 110, "the bar opens where the orb was")
-        menu.tap()
+        XCTAssertGreaterThan(app.buttons["Go"].frame.maxX, window.width - 110, "the bar opens where the orb was")
+        app.buttons["Menu"].tap()
         picture("05-menu-side")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'This site'")).firstMatch.tap()
         picture("06-site-side")

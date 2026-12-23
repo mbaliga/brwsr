@@ -8,23 +8,25 @@ struct Shell: View {
     var body: some View {
         GeometryReader { g in
             let full = CGSize(width: g.size.width + g.safeAreaInsets.leading + g.safeAreaInsets.trailing, height: g.size.height + g.safeAreaInsets.top + g.safeAreaInsets.bottom)
+            let above = Self.buttons(g)
+            let safe = EdgeInsets(top: g.safeAreaInsets.top + above, leading: g.safeAreaInsets.leading, bottom: g.safeAreaInsets.bottom, trailing: g.safeAreaInsets.trailing)
             // One distance to both edges, never so small that the orb sits on the home bar.
             let inset = max(browser.settings.inset, g.safeAreaInsets.bottom + 10)
             ZStack {
                 Ink.near
-                Key(name: "Bigger", key: "=", with: .command) { browser.size(1) }     // the same key as +, without shift
+                Key(name: "Bigger", key: "+", with: .command) { browser.size(1) }     // the menu has the same key without shift
                 if let p = browser.current {
-                    Window(page: p).opacity(browser.onWall ? 0.001 : 1).allowsHitTesting(!browser.onWall)
+                    Window(page: p, top: above > 0 ? safe.top : 0).opacity(browser.onWall ? 0.001 : 1).allowsHitTesting(!browser.onWall)
                     if !browser.onWall, let problem = p.problem { ProblemView(page: p, problem: problem) }
                 }
-                if browser.onWall { Wall(browser: browser, safe: g.safeAreaInsets, size: full).transition(.opacity) }
+                if browser.onWall { Wall(browser: browser, safe: safe, size: full).transition(.opacity) }
                 if browser.pill == nil, !browser.zapping, !browser.finding, browser.asking == nil, browser.question == nil {
                     Orb(browser: browser, inset: inset, size: full).transition(.opacity)
                 }
-                if browser.zapping, let p = browser.front { ZapBar(browser: browser, page: p, safe: g.safeAreaInsets) }
-                if browser.finding, let p = browser.front { FindBar(browser: browser, page: p, safe: g.safeAreaInsets) }
-                if browser.pill != nil { Pill(browser: browser, inset: inset, safe: g.safeAreaInsets, size: full).transition(.opacity) }
-                if let a = browser.asking { AskBar(asking: a, atBottom: browser.atBottom, safe: g.safeAreaInsets) { ok in browser.asking = nil; a.answer(ok) } }
+                if browser.zapping, let p = browser.front { ZapBar(browser: browser, page: p, safe: safe) }
+                if browser.finding, let p = browser.front { FindBar(browser: browser, page: p, safe: safe) }
+                if browser.pill != nil { Pill(browser: browser, inset: inset, safe: safe, size: full).transition(.opacity) }
+                if let a = browser.asking { AskBar(asking: a, atBottom: browser.atBottom, safe: safe) { ok in browser.asking = nil; a.answer(ok) } }
                 if let q = browser.question { QuestionView(question: q) { ok, a, b in browser.question = nil; q.answer(ok, a, b) } }
                 if !browser.toast.isEmpty {
                     Text(browser.toast).font(.system(size: 15)).foregroundStyle(Ink.text)
@@ -45,6 +47,12 @@ struct Shell: View {
         .ignoresSafeArea(.keyboard, edges: browser.pill == nil && !browser.zapping && !browser.finding && browser.question == nil ? .all : [])
         .background(Ink.near)
         .persistentSystemOverlays(browser.onWall ? .automatic : .hidden)
+    }
+
+    /// How far down the buttons reach that iPadOS puts in the corner of a window.
+    private static func buttons(_ g: GeometryProxy) -> CGFloat {
+        guard #available(iOS 26, *), UIDevice.current.userInterfaceIdiom == .pad else { return 0 }
+        return g.containerCornerInsets.topLeading.height
     }
 }
 
@@ -73,14 +81,27 @@ struct Key: View {
     let key: KeyEquivalent
     var with: EventModifiers = []
     let action: () -> Void
-    var body: some View { Button(name, action: action).keyboardShortcut(key, modifiers: with).opacity(0).allowsHitTesting(false).accessibilityHidden(true) }
+    var body: some View { Button(name, action: action).keyboardShortcut(key, modifiers: with).opacity(0).accessibilityHidden(true) }
 }
 
 /// Shows whichever page is in front; the others keep their web view but leave the screen.
 struct Window: UIViewRepresentable {
     let page: Page
-    func makeUIView(context: Context) -> UIView { let v = UIView(); v.backgroundColor = UIColor(Ink.near); return v }
-    func updateUIView(_ v: UIView, context: Context) {
+    /// Kept free above the page, in its own colour, for the window's buttons.
+    let top: CGFloat
+
+    final class Holder: UIView {
+        var top: CGFloat = 0 { didSet { if top != oldValue { setNeedsLayout() } } }
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            subviews.first?.frame = CGRect(x: 0, y: top, width: bounds.width, height: max(0, bounds.height - top))
+        }
+    }
+
+    func makeUIView(context: Context) -> Holder { Holder() }
+    func updateUIView(_ v: Holder, context: Context) {
+        v.top = top
+        v.backgroundColor = page.ground
         let w = page.pending.isEmpty ? page.web : nil
         // Read here so this runs again when the page gets its web view.
         _ = page.url; _ = page.progress
@@ -88,8 +109,8 @@ struct Window: UIViewRepresentable {
         v.subviews.forEach { $0.removeFromSuperview() }
         guard let w else { return }
         w.frame = v.bounds
-        w.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         v.addSubview(w)
+        v.setNeedsLayout()
     }
 }
 

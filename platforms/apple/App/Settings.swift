@@ -16,7 +16,7 @@ final class Settings {
         get { wide ? many : few }
         set { let n = min(6, max(1, newValue)); if wide { many = n } else { few = n } }
     }
-    var usualCols: Int { wide ? 4 : 2 }
+    var usualCols: Int { wide ? 3 : 2 }
     var search: String { didSet { store.set(search, forKey: "search") } }
     var suggestions: Bool { didSet { store.set(suggestions, forKey: "suggestions") } }
     var adblock: Bool { didSet { store.set(adblock, forKey: "adblock") } }
@@ -24,7 +24,7 @@ final class Settings {
 
     init(_ store: UserDefaults) {
         self.store = store
-        store.register(defaults: ["corner": "BottomRight", "inset": 44.0, "cols": 2, "colsWide": 4, "search": "DuckDuckGo", "suggestions": true, "adblock": true, "refuseCookies": true])
+        store.register(defaults: ["corner": "BottomRight", "inset": 44.0, "cols": 2, "colsWide": 3, "search": "DuckDuckGo", "suggestions": true, "adblock": true, "refuseCookies": true])
         corner = store.string(forKey: "corner") ?? "BottomRight"
         inset = min(96, max(24, store.double(forKey: "inset")))
         few = min(6, max(1, store.integer(forKey: "cols")))
