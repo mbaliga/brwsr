@@ -49,8 +49,11 @@ jobs:
           for i in $(seq 30); do grep -q ready site.log && break; sleep 1; done
           grep -q ready site.log || { cat site.log; exit 1; }
           dev=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone') and 'SE' not in x['name']][-1])")
-          set -o pipefail
-          xcodebuild test-without-building -project platforms/apple/brwsr.xcodeproj -scheme brwsr -destination "id=$dev" -derivedDataPath build/ios -resultBundlePath build/ios.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error|Test Case|TEST|Executed|brwsr:" | head -120
+          bad=0
+          xcodebuild test-without-building -project platforms/apple/brwsr.xcodeproj -scheme brwsr -destination "id=$dev" -derivedDataPath build/ios -resultBundlePath build/ios.xcresult CODE_SIGNING_ALLOWED=NO > test.log 2>&1 || bad=$?
+          # WebKit talks a great deal. What matters: each test and how it went, and why one failed.
+          grep -E "^Test Case .*(passed|failed|skipped)|: error: |Executed|^brwsr: |^\*\*" test.log || tail -50 test.log
+          exit $bad
       - name: Pictures
         # Only with "[pictures]" in the pull request's text: they go into the log, as base64.
         if: ${{ !cancelled() && contains(github.event.pull_request.body, '[pictures]') }}
@@ -98,12 +101,14 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           hdiutil attach dist/*.dmg -mountpoint /tmp/dmg >/dev/null
-          env -i HOME="$HOME" PATH=/usr/bin:/bin /tmp/dmg/brwsr.app/Contents/MacOS/brwsr --no-list-updates http://localhost:9/ > run.log 2>&1 & pid=$!
+          env -i HOME="$HOME" PATH=/usr/bin:/bin /tmp/dmg/brwsr.app/Contents/MacOS/brwsr http://localhost:9/ > run.log 2>&1 & pid=$!
           sleep 25
           kill -0 $pid || { cat run.log; exit 1; }
           pgrep -fl QtWebEngineProcess | head -2
           grep -q "localhost:9" ~/Library/Application\ Support/brwsr/open.json || { cat run.log; exit 1; }
           kill $pid
+          # The block lists it had time to fetch, as a person's first start does.
+          ls -l ~/Library/Application\ Support/brwsr/filters
       - name: The app, driven by clicks and keys
         if: ${{ !cancelled() }}
         run: build/qt/test_app 2>&1 | grep -v 'ERROR:'

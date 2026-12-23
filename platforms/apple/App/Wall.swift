@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Where brwsr opens, and what it has instead of tabs: every open page, edge to edge, each with its
 /// address on a gradient at its foot. Pinch for more or fewer to a row.
@@ -36,19 +37,53 @@ struct Wall: View {
         }
         .contentMargins(.top, safe.top, for: .scrollContent)
         .background(Ink.near)
-        .simultaneousGesture(
-            MagnifyGesture(minimumScaleDelta: 0.02)
-                .onChanged { g in
-                    let from = startCols ?? n
-                    if startCols == nil { startCols = n }
-                    let to = BRCore.cols(from: from, zoom: g.magnification)
-                    if to != browser.settings.cols { withAnimation(.snappy(duration: 0.28)) { browser.settings.cols = to } }
-                }
-                .onEnded { _ in startCols = nil }
-        )
+        .background(Pinch { z in
+            guard let z, browser.pill == nil else { startCols = nil; return }
+            let from = startCols ?? browser.settings.cols
+            if startCols == nil { startCols = from }
+            let to = BRCore.cols(from: from, zoom: z)
+            if to != browser.settings.cols { withAnimation(.snappy(duration: 0.28)) { browser.settings.cols = to } }
+        })
         .sensoryFeedback(.selection, trigger: n)
         .accessibilityIdentifier("wall")
     }
+}
+
+/// Two fingers on the wall: how far apart they are against where they began, and nil when they lift.
+/// SwiftUI's own pinch loses to the scrolling and the tiles under it; this one is heard alongside them.
+private struct Pinch: UIViewRepresentable {
+    let scale: (CGFloat?) -> Void
+
+    final class Spot: UIView, UIGestureRecognizerDelegate {
+        var scale: (CGFloat?) -> Void = { _ in }
+        private var pinch: UIPinchGestureRecognizer?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if let pinch { pinch.view?.removeGestureRecognizer(pinch) }
+            pinch = nil
+            guard let window else { return }
+            let p = UIPinchGestureRecognizer(target: self, action: #selector(pinched(_:)))
+            p.delegate = self
+            window.addGestureRecognizer(p)
+            pinch = p
+        }
+        @objc private func pinched(_ p: UIPinchGestureRecognizer) {
+            switch p.state {
+            case .began, .changed: scale(p.scale)
+            default: scale(nil)
+            }
+        }
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    }
+
+    func makeUIView(context: Context) -> Spot {
+        let s = Spot()
+        s.isUserInteractionEnabled = false
+        s.scale = scale
+        return s
+    }
+    func updateUIView(_ s: Spot, context: Context) { s.scale = scale }
 }
 
 private struct Tile: View {

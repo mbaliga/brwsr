@@ -3,12 +3,12 @@
 #include <QClipboard>
 #include <QDir>
 #include <QGuiApplication>
+#include <QHostAddress>
 #include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QNetworkAccessManager>
-#include <QNetworkReply>
+#include <QNetworkProxy>
 #include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
@@ -16,6 +16,7 @@
 #include <QQmlExpression>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QtTest>
 #include <cstdio>
@@ -121,13 +122,19 @@ class TestApp : public QObject {
         QTest::mouseClick(win_, Qt::LeftButton, Qt::NoModifier, at);
     }
     void go(const QString& text) { QMetaObject::invokeMethod(win_, "go", Q_ARG(QVariant, text), Q_ARG(QVariant, false)); }
+    /** What the site was asked for so far. Over a bare socket, so that no name or proxy has to be looked up. */
     QJsonArray siteLog() {
-        QNetworkAccessManager n;
-        QNetworkReply* r = n.get(QNetworkRequest(QUrl(kSite + QStringLiteral("/log"))));
-        QSignalSpy done(r, &QNetworkReply::finished);
-        done.wait(5000);
-        r->deleteLater();
-        return QJsonDocument::fromJson(r->readAll()).array();
+        QTcpSocket s;
+        s.setProxy(QNetworkProxy::NoProxy);
+        s.connectToHost(QHostAddress(QHostAddress::LocalHost), kHttp);
+        s.waitForConnected(5000);
+        s.write("GET /log HTTP/1.0\r\nHost: localhost\r\n\r\n");
+        QTest::qWaitFor([&] { return s.state() == QAbstractSocket::UnconnectedState; }, 15000);
+        const QByteArray said = s.readAll();
+        const QJsonArray log = QJsonDocument::fromJson(said.mid(said.indexOf("\r\n\r\n") + 4)).array();
+        // An empty one would let every "it was never asked for" pass.
+        if (log.isEmpty()) QTest::qFail(qPrintable(QStringLiteral("the site's log could not be read: ") + s.errorString()), __FILE__, __LINE__);
+        return log;
     }
     /** Prints a small picture into the log when asked to: files can't be fetched from a run, its log can. */
     void picture(const char* name) {

@@ -1,6 +1,7 @@
 # brwsr
 
-A fast, minimal browser. Android first; iOS / iPadOS later.
+A fast, minimal browser. This page is about the Android app; the same browser for Ubuntu Touch, Linux,
+Windows, macOS, iPhone and iPad is in [`platforms/`](platforms/README.md).
 
 <img src="art/icon-512.png" width="96" alt="brwsr icon">
 

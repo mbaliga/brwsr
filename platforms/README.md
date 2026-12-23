@@ -55,7 +55,7 @@ Enforced by the engine itself, below anything a page can reach:
 | Bad certificates | Refused, with no way on | Refused, with no way on |
 | https first | On every page, before the request is made | On every page brwsr or a link opens |
 | Camera, microphone, screen | Denied | Denied |
-| Location | Denied | Denied: the app never asks the system for it |
+| Location | Denied | Denied: the app never asks the system for it, and a page is told no at once |
 | GPC and DNT headers | On every request | On pages opened from the app; tapped links don't carry them |
 | Our scripts | In a world the page can't see | In a world the page can't see |
 

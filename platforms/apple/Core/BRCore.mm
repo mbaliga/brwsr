@@ -22,6 +22,19 @@ static Pull pullBy(NSString *n) {
     return Pull::Up;
 }
 
+/// The app never asks iOS where it is, and WebKit then leaves a page that asks waiting for good. So it is told no at once.
+static const std::string kNoPlace = R"js((function () {
+  if (typeof Geolocation !== 'function') return;
+  var n = 0, g = Geolocation.prototype;
+  function no(bad) { if (typeof bad === 'function') setTimeout(function () { bad({ code: 1, message: 'User denied Geolocation', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 }); }, 0); }
+  try {
+    g.getCurrentPosition = function getCurrentPosition(ok, bad) { no(bad); };
+    g.watchPosition = function watchPosition(ok, bad) { no(bad); return ++n; };
+    g.clearWatch = function clearWatch() {};
+  } catch (_) {}
+})();
+)js";
+
 @implementation BRItem
 - (instancetype)initWithUrl:(NSString *)url title:(NSString *)title host:(NSString *)host open:(BOOL)open pinned:(BOOL)pinned {
     if ((self = [super init])) { _url = [url copy]; _title = [title copy]; _host = [host copy]; _open = open; _pinned = pinned; }
@@ -146,7 +159,7 @@ static Pull pullBy(NSString *n) {
     s.cosmetic = _adblock;
     const std::string t = ss(token);
     return @[
-        [[BRScript alloc] initWithCode:replaceAll(_world, "__GPC__", "true") inPage:YES mainFrameOnly:NO],
+        [[BRScript alloc] initWithCode:replaceAll(_world, "__GPC__", "true") + kNoPlace inPage:YES mainFrameOnly:NO],
         [[BRScript alloc] initWithCode:_bridge inPage:NO mainFrameOnly:NO],
         [[BRScript alloc] initWithCode:scripts::page(_page, t, s, *_filters->_engine) inPage:NO mainFrameOnly:NO],
         [[BRScript alloc] initWithCode:scripts::siteRules(_rules) inPage:NO mainFrameOnly:NO],

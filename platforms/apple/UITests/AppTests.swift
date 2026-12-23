@@ -58,8 +58,11 @@ final class AppTests: XCTestCase {
             XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Close '")).firstMatch.waitForExistence(timeout: 5), "back from a first page goes to the wall")
         }
         picture("6-wall")
+        let tile = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Harbour notes'")).firstMatch
+        let wide = tile.frame.width
         app.pinch(withScale: 0.5, velocity: -1)
         picture("7-wall-denser")
+        XCTAssertLessThan(tile.frame.width, wide * 0.8, "a pinch puts more pages to a row")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Close '")).firstMatch.tap()
         orb.tap()
         app.textFields["address"].typeText("moss")
