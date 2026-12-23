@@ -38,7 +38,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild -version
-          xcodebuild build-for-testing -project platforms/apple/brwsr.xcodeproj -scheme brwsr -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E 'error|warning: [^D]|BUILD|\*\*' | sort -u | head -80
+          xcodebuild build-for-testing -project platforms/apple/brwsr.xcodeproj -scheme brwsr -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E 'error:|\*\*' | sort -u | head -80
       - name: Test on an iPhone
         run: |
           # Today's real lists, to see that WebKit takes every rule made from them.
@@ -46,7 +46,8 @@ jobs:
           for u in easylist.to/easylist/easylist.txt easylist.to/easylist/easyprivacy.txt ublockorigin.github.io/uAssets/filters/filters.txt ublockorigin.github.io/uAssets/filters/privacy.txt secure.fanboy.co.nz/fanboy-annoyance.txt; do curl -sSfL -m 60 "https://$u" -o "$RUNNER_TEMP/lists/$(basename $(dirname $u))-$(basename $u)" || true; done
           export TEST_RUNNER_BRWSR_LISTS="$RUNNER_TEMP/lists"
           python3 platforms/qt/tests/site.py 18080 18443 > site.log 2>&1 &
-          sleep 3; cat site.log
+          for i in $(seq 30); do grep -q ready site.log && break; sleep 1; done
+          grep -q ready site.log || { cat site.log; exit 1; }
           dev=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone') and 'SE' not in x['name']][-1])")
           set -o pipefail
           xcodebuild test-without-building -project platforms/apple/brwsr.xcodeproj -scheme brwsr -destination "id=$dev" -derivedDataPath build/ios -resultBundlePath build/ios.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error|Test Case|TEST|Executed|brwsr:" | head -120

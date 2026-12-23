@@ -88,7 +88,10 @@ final class BrowserTests: XCTestCase {
         XCTAssertTrue(sent, "an allowed site gets its cookie back")
 
         await browser.setCookies(false, "localhost")
-        try await until("reloaded without cookies") { p.web?.isLoading == false && (await self.inPage(p, "document.cookie") as? String) == "" }
+        try await until("reloaded without cookies") {
+            guard p.web?.isLoading == false else { return false }
+            return await self.inPage(p, "document.cookie") as? String == ""
+        }
         got = await inPage(p, "document.cookie") as? String
         XCTAssertEqual(got, "")
     }
@@ -120,7 +123,10 @@ final class BrowserTests: XCTestCase {
         try await until("zapped") { await self.inPage(p, "getComputedStyle(promo).display") as? String == "none" }
         p.reload()
         try await Task.sleep(for: .milliseconds(200))
-        try await until("still zapped") { p.web?.isLoading == false && (await self.inPage(p, "getComputedStyle(promo).display") as? String == "none") }
+        try await until("still zapped") {
+            guard p.web?.isLoading == false else { return false }
+            return await self.inPage(p, "getComputedStyle(promo).display") as? String == "none"
+        }
         browser.ruled { $0.unzap(0, text: false, on: "localhost") }
         p.read(true)
         try await until("read mode") { p.reading }

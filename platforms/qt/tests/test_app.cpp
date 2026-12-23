@@ -82,7 +82,29 @@ class TestApp : public QObject {
         return QTest::qWaitFor([&] { return eval(QStringLiteral("current && current.problem ? current.problem.kind : ''")).toString() == kind; }, ms);
     }
     QPoint centre(QQuickItem* i) { return i->mapToScene(QPointF(i->width() / 2, i->height() / 2)).toPoint(); }
-    void click(QQuickItem* i) { QVERIFY2(i, "nothing there to click"); QTest::mouseClick(win_, Qt::LeftButton, Qt::NoModifier, centre(i)); }
+    /**
+     * Clicks an item once it is there and has come to rest. What a row or a column holds is only put in
+     * its place when the next frame is drawn, and the pill shows itself on the first frame of its fade:
+     * a click sent sooner lands where the item was, or finds none.
+     */
+    void click(const char* name) {
+        QPoint at, was(-1, -1);
+        int frames = 0;
+        const auto counting = connect(win_, &QQuickWindow::afterAnimating, this, [&] { frames++; });
+        const bool still = QTest::qWaitFor([&] {
+            QQuickItem* i = seen(name);
+            if (!i || !i->isEnabled()) { was = QPoint(-1, -1); return false; }
+            if (frames < 2) { win_->update(); return false; }
+            frames = 0;
+            at = centre(i);
+            const bool rests = at == was;
+            was = at;
+            return rests;
+        }, 10000);
+        disconnect(counting);
+        QVERIFY2(still, name);
+        QTest::mouseClick(win_, Qt::LeftButton, Qt::NoModifier, at);
+    }
     void drag(QPoint by) {
         const QPoint a = centre(item("orb"));
         QTest::mousePress(win_, Qt::LeftButton, Qt::NoModifier, a);
@@ -109,8 +131,8 @@ class TestApp : public QObject {
     }
     /** Prints a small picture into the log when asked to: files can't be fetched from a run, its log can. */
     void picture(const char* name) {
-        QTest::qWait(700);   // always, so a run without pictures has the same rhythm as one with
         if (qEnvironmentVariableIsEmpty("BRWSR_PICTURES")) return;
+        QTest::qWait(700);
         const QImage i = win_->grabWindow();
         i.save(qEnvironmentVariable("BRWSR_PICTURES") + QLatin1Char('/') + QLatin1String(name) + QStringLiteral(".png"));
         QByteArray b;
@@ -127,7 +149,7 @@ private slots:
         qputenv("HOME", dir_.path().toLocal8Bit());
         site_.setProcessChannelMode(QProcess::ForwardedErrorChannel);
         site_.start(QStringLiteral("python3"), {QStringLiteral(BRWSR_TEST_SITE), QString::number(kHttp), QString::number(kTls)});
-        QVERIFY(site_.waitForReadyRead(15000));
+        QVERIFY2(site_.waitForReadyRead(15000), "the site did not start");
         start();
     }
     void start() {
@@ -155,7 +177,7 @@ private slots:
     }
 
     void typeAnAddress() {
-        click(item("orb"));
+        click("orb");
         QTRY_COMPARE(item("pill")->property("mode").toString(), QStringLiteral("address"));
         QTest::qWait(250);
         for (const QChar c : QStringLiteral("localhost:18080/")) QTest::keyClick(win_, c.toLatin1());
@@ -278,7 +300,7 @@ private slots:
         QVERIFY(problem(QStringLiteral("plain")));
         for (const auto& e : siteLog()) QVERIFY(!e.toObject()[QStringLiteral("host")].toString().startsWith(QStringLiteral("plain")));
         QTRY_VERIFY(seen("goPlain"));
-        click(seen("goPlain"));
+        click("goPlain");
         QVERIFY(loaded(QStringLiteral("http://plain.test/six")));
         QCOMPARE(page()->property("plain").toBool(), true);
     }
@@ -333,7 +355,7 @@ private slots:
         clickInPage(QStringLiteral("promo"));
         QTRY_VERIFY(eval(QStringLiteral("current.zapped !== null")).toBool());
         picture("6-zap");
-        click(seen("zapIt"));
+        click("zapIt");
         QTRY_COMPARE(inPage(QStringLiteral("getComputedStyle(promo).display")).toString(), QStringLiteral("none"));
         QMetaObject::invokeMethod(win_, "stopTools");
         QMetaObject::invokeMethod(page(), "reload");
@@ -357,20 +379,20 @@ private slots:
     }
 
     void theMenus() {
-        click(item("orb"));
+        click("orb");
         QTRY_COMPARE(item("pill")->property("mode").toString(), QStringLiteral("address"));
         for (const QChar c : QStringLiteral("moss")) QTest::keyClick(win_, c.toLatin1());
         QTRY_VERIFY(eval(QStringLiteral("list.length"), item("pill")).toInt() >= 1);
         picture("8-address");
-        click(seen("menuButton"));
+        click("menuButton");
         QTRY_VERIFY(seen("siteLine"));
         picture("9-menu");
-        click(seen("siteLine"));
+        click("siteLine");
         QTRY_VERIFY(seen("cookieLine"));
         picture("10-site");
         QTest::keyClick(win_, Qt::Key_Escape);
         QTRY_VERIFY(seen("settingsLine"));
-        click(seen("settingsLine"));
+        click("settingsLine");
         QTest::qWait(200);
         picture("11-settings");
         eval(QStringLiteral("hide()"), item("pill"));

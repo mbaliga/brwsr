@@ -63,7 +63,8 @@ jobs:
           echo "BRWSR_HUB=$PWD/platforms/qt/qml/Hub.qml" >> "$GITHUB_ENV"
       - name: The app, driven by clicks and keys
         env:
-          BRWSR_PICTURES: ${{ runner.temp }}
+          # Started by hand, the job also prints what it saw, as base64 pictures.
+          BRWSR_PICTURES: ${{ github.event_name == 'workflow_dispatch' && runner.temp || '' }}
         run: xvfb-run -a -s "-screen 0 1280x900x24" build/qt/test_app 2>&1 | grep -vE 'libva|dbus|MESA|gpu_|ERROR:' 
         shell: bash -o pipefail {0}
       - name: The .deb
@@ -191,6 +192,8 @@ jobs:
           $env:PATH = "$env:QT_ROOT_DIR\bin;C:\Program Files\Git\usr\bin;$env:PATH"
           build\qt\Release\test_app.exe -o results.txt,txt
           $code = $LASTEXITCODE
+          # If the test itself went down, the little site it started is still there, holding the file.
+          Get-Process python -ErrorAction SilentlyContinue | Stop-Process -Force
           Get-Content results.txt
           exit $code
       - uses: actions/upload-artifact@v4

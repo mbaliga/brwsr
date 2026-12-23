@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """The little web that test_app.cpp browses: plain http on argv[1], the same behind a certificate nobody trusts on argv[2]."""
-import http.server, json, os, ssl, subprocess, sys, tempfile, threading
+import faulthandler, http.server, json, os, socketserver, ssl, subprocess, sys, tempfile, threading
+
+faulthandler.dump_traceback_later(12)   # says where it is stuck, should it not be ready by then
 
 LOG = []
 STYLE = "<style>body{margin:0;font:18px/1.6 system-ui,sans-serif;background:%s;color:%s}main{max-width:44rem;margin:0 auto;padding:9vh 2rem}h1{font-size:3rem;line-height:1.1;font-weight:600}a{color:inherit}</style>"
@@ -43,13 +45,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-plain = http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), Handler)
+class Server(http.server.ThreadingHTTPServer):
+    def server_bind(self):
+        # Python's own also looks up this computer's name, which takes a Mac without one many seconds.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = "localhost", self.server_address[1]
+    def handle_error(self, request, client_address):
+        # A browser that is closed, or gives up on a page, drops its connections. That is not an error here.
+        if not isinstance(sys.exc_info()[1], ConnectionError): super().handle_error(request, client_address)
+
+plain = Server(("127.0.0.1", int(sys.argv[1])), Handler)
 threading.Thread(target=plain.serve_forever, daemon=True).start()
-tls = http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[2])), Handler)
+tls = Server(("127.0.0.1", int(sys.argv[2])), Handler)
 d = tempfile.mkdtemp()
 subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", d + "/k", "-out", d + "/c", "-days", "2", "-subj", "/CN=nobody.test"], check=True, stderr=subprocess.DEVNULL)
 ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
 ctx.load_cert_chain(d + "/c", d + "/k")
 tls.socket = ctx.wrap_socket(tls.socket, server_side=True)
+faulthandler.cancel_dump_traceback_later()
 print("ready", flush=True)
 tls.serve_forever()
