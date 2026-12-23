@@ -42,6 +42,7 @@ final class Page: NSObject, Identifiable {
     @ObservationIgnored unowned let browser: Browser
     @ObservationIgnored private var watch: [NSKeyValueObservation] = []
     @ObservationIgnored private var going = ""
+    @ObservationIgnored private var cookieless = false   // asked for with its cookies refused
     @ObservationIgnored private var upgraded: [String: String] = [:]   // https address -> the http one asked for
     @ObservationIgnored private var lastCrash = Date.distantPast
     @ObservationIgnored fileprivate var downloads: [WKDownload: String] = [:]
@@ -100,8 +101,7 @@ final class Page: NSObject, Identifiable {
         run(browser.core.siteCss(host))
     }
 
-    /// Ads and cookies are per site, so the lists go in or out as the page moves between sites. An exception
-    /// for a site inside the cookie list won't do: WebKit still turned away the cookies of that site's own page.
+    /// Ads and cookies are per site, so the lists go in or out as the page moves between sites.
     private func block(for address: String) {
         guard let u = web?.configuration.userContentController else { return }
         u.removeAllContentRuleLists()
@@ -109,7 +109,8 @@ final class Page: NSObject, Identifiable {
         if !browser.core.cookiesAllowed(BRCore.host(of: address)), let c = browser.cookieRules { u.add(c) }
     }
 
-    func load(_ address: String) {
+    /// [again]: from the site itself, not from what is still in memory.
+    func load(_ address: String, again: Bool = false) {
         guard BRCore.isWeb(address) else { return }
         var to = address
         let better = browser.plainOk.contains(BRCore.host(of: address)) ? "" : BRCore.upgrade(address)
@@ -123,7 +124,7 @@ final class Page: NSObject, Identifiable {
         let w = open()
         block(for: to)
         browser.followCookies()
-        var r = URLRequest(url: u)
+        var r = URLRequest(url: u, cachePolicy: again ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy)
         r.setValue("1", forHTTPHeaderField: "Sec-GPC")
         r.setValue("1", forHTTPHeaderField: "DNT")
         w.load(r)
@@ -131,7 +132,11 @@ final class Page: NSObject, Identifiable {
     func wake() { if !pending.isEmpty { load(pending) } }
     func reload() {
         reading = false
-        if let p = problem { load(upgraded[p.url] ?? p.url) } else if !pending.isEmpty { wake() } else { block(for: url); web?.reload() }
+        if let p = problem { load(upgraded[p.url] ?? p.url) }
+        else if !pending.isEmpty { wake() }
+        // WebKit reloads with the request it made before, which still says "no cookies". A site allowed since needs a new one.
+        else if cookieless, browser.core.cookiesAllowed(host) { load(url, again: true) }
+        else { block(for: url); web?.reload() }
     }
     func openPlain() {
         guard let p = problem, !p.http.isEmpty else { return }
@@ -254,6 +259,7 @@ extension Page: WKNavigationDelegate {
         }
         going = u
         block(for: u)
+        cookieless = !browser.core.cookiesAllowed(h)
         p.allowsContentJavaScript = !(browser.core.rule(for: h)["jsOff"] as? Bool ?? false)
         browser.followCookies(as: h) { done(.allow, p) }
     }
