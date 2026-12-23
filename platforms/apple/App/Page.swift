@@ -100,12 +100,13 @@ final class Page: NSObject, Identifiable {
         run(browser.core.siteCss(host))
     }
 
-    /// Ads off or on is per site, so the lists go in or out as the page moves between sites.
+    /// Ads and cookies are per site, so the lists go in or out as the page moves between sites. An exception
+    /// for a site inside the cookie list won't do: WebKit still turned away the cookies of that site's own page.
     private func block(for address: String) {
         guard let u = web?.configuration.userContentController else { return }
         u.removeAllContentRuleLists()
         if browser.core.adblock(on: BRCore.host(of: address)) { for l in browser.lists.compiled { u.add(l) } }
-        if browser.settings.refuseCookies, let c = browser.cookieRules { u.add(c) }
+        if !browser.core.cookiesAllowed(BRCore.host(of: address)), let c = browser.cookieRules { u.add(c) }
     }
 
     func load(_ address: String) {

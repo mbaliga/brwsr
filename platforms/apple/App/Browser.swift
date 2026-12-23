@@ -225,7 +225,6 @@ final class Browser {
         core.setCookies(allow, for: host)
         core.save()
         beat += 1
-        await compileCookieRules()
         rearm()
         await withCheckedContinuation { c in followCookies { c.resume() } }
         if !allow { await forget { !$0.isEmpty && BRCore.key(of: host).hasSuffix($0) } }

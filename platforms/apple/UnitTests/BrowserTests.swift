@@ -97,7 +97,7 @@ final class BrowserTests: XCTestCase {
             let store = WKWebsiteDataStore.default().httpCookieStore
             let policy = await withCheckedContinuation { c in store.getCookiePolicy { c.resume(returning: $0.rawValue) } }
             let jar = await store.allCookies().map(\.name), seen = await inPage(p, "document.cookie") as? String ?? "nothing"
-            XCTFail("the page sees \(seen), the jar holds \(jar), the policy is \(policy), and the site was sent \(try await log().suffix(4))")
+            XCTFail("the page sees \(seen), the jar holds \(jar), the policy is \(policy)")
             throw error
         }
         let from = try await log().count

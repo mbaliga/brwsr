@@ -184,7 +184,7 @@ static NSString *addCss(const std::string &css) { return css.empty() ? @"" : ns(
     return addCss(scripts::surveyCss(*_filters->_engine, ss(host), keys));
 }
 + (NSString *)quote:(NSString *)t { return ns(Json::quote(ss(t))); }
-- (NSString *)cookieRuleList { return ns(webKitCookieRules(_rules.cookieHosts())); }
+- (NSString *)cookieRuleList { return ns(webKitCookieRules({})); }
 
 - (NSDictionary<NSString *, id> *)ruleFor:(NSString *)host {
     NSData *d = [ns(_rules.of(ss(host)).toJson().dump()) dataUsingEncoding:NSUTF8StringEncoding];
