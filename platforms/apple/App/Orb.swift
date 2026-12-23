@@ -43,6 +43,8 @@ struct Orb: View {
             }
         }
         .frame(width: 54, height: 54).contentShape(Circle().inset(by: -8))
+        .contentShape(.hoverEffect, Circle()).hoverEffect(.highlight)
+        .background(ShareFrom(browser: browser, what: browser.sharing))
         .gesture(drag)
         .sensoryFeedback(.impact(weight: .light), trigger: armed)
         .sensoryFeedback(.impact(weight: .medium), trigger: lifted)

@@ -18,6 +18,7 @@ struct Pill: View {
     @State private var edited = false
     @State private var first = ""
     @State private var asked: [String] = []
+    @State private var chosen: String?
     @FocusState private var typing: Bool
 
     private var page: Page? { browser.front }
@@ -31,22 +32,28 @@ struct Pill: View {
 
     var body: some View {
         let bottom = browser.atBottom
+        // On a wide screen the bar opens on the orb's side of it, not in the middle.
+        let bar = min(size.width - 32, 720)
+        let side = min(CGFloat(browser.settings.inset), max(16, (size.width - bar) / 2))
         ZStack(alignment: bottom ? .bottom : .top) {
             // Dark where there are words to read; the page shows only at the far edge, and not behind a menu.
             LinearGradient(stops: [.init(color: Ink.near.opacity(isAddress ? 0.5 : 0.95), location: 0), .init(color: Ink.near.opacity(0.95), location: 0.34), .init(color: Ink.near.opacity(0.99), location: 1)],
                            startPoint: bottom ? .top : .bottom, endPoint: bottom ? .bottom : .top)
                 .contentShape(Rectangle()).onTapGesture(perform: close).accessibilityLabel("Close").accessibilityAddTraits(.isButton)
+            Key(name: "Close", key: .escape, action: close)
             VStack(spacing: 14) {
-                if bottom { above; if showsBar { bar } } else { if showsBar { bar }; above }
+                if bottom { above; if showsBar { row } } else { if showsBar { row }; above }
             }
-            .frame(maxWidth: 720)
-            .padding(.horizontal, 16)
+            .frame(width: bar)
+            .padding(browser.atRight ? .trailing : .leading, side)
             .padding(bottom ? .bottom : .top, max(inset - 8, (bottom ? safe.bottom : safe.top) + 12))
+            .frame(maxWidth: .infinity, alignment: browser.atRight ? .trailing : .leading)
         }
         .onAppear(perform: begin)
         .onChange(of: browser.pill) { _, _ in begin() }
         .task(id: text) {
             asked = []
+            chosen = nil
             guard edited, browser.settings.suggestions else { return }
             let to = browser.core.suggestAddress(text)
             guard let u = URL(string: to), (try? await Task.sleep(for: .milliseconds(180))) != nil else { return }
@@ -67,14 +74,16 @@ struct Pill: View {
         typing = true
     }
 
-    private var bar: some View {
+    private var row: some View {
         let field = HStack(spacing: 4) {
             TextField("", text: $text, prompt: Text("Search or address").foregroundStyle(Ink.faint))
                 .focused($typing).submitLabel(.go).keyboardType(.webSearch)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                 .foregroundStyle(Ink.text).tint(Ink.accent).font(.system(size: 17))
                 .accessibilityIdentifier("address")
-                .onSubmit(go)
+                .onSubmit { if let r = rows.first(where: { $0.id == chosen }) { take(r) } else { go() } }
+                .onKeyPress(.upArrow) { move(-1) }
+                .onKeyPress(.downArrow) { move(1) }
                 .onChange(of: text) { _, t in if t != first { edited = true } }
                 .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { n in (n.object as? UITextField)?.selectAll(nil) }
                 .onChange(of: typing) { _, on in if on, browser.pill == .menu { browser.pill = .address(nil) } }
@@ -106,19 +115,32 @@ struct Pill: View {
             .frame(maxWidth: .infinity, alignment: browser.atRight ? .trailing : .leading)
     }
 
+    /// Up and down through what was found, on a keyboard. It starts at the bar.
+    private func move(_ by: Int) -> KeyPress.Result {
+        let all = rows
+        guard !all.isEmpty else { return .ignored }
+        let to = (all.firstIndex { $0.id == chosen } ?? (browser.atBottom ? all.count : -1)) + by
+        chosen = all.indices.contains(to) ? all[to].id : nil
+        return .handled
+    }
+    private func take(_ r: Row) {
+        let fresh = page == nil
+        close()
+        browser.go(r.go.isEmpty ? r.title : r.go, fresh: fresh)
+    }
+
     private struct Row: Identifiable { let id, title, note, symbol: String; let open: Bool; let go: String }
-    @ViewBuilder private var results: some View {
-        // Nearest the bar is the best match.
+    /// Nearest the bar is the best match.
+    private var rows: [Row] {
         let local = found.map { Row(id: "u" + $0.url, title: $0.title.isEmpty ? BRCore.pretty($0.url) : $0.title, note: BRCore.pretty($0.url), symbol: $0.open ? "square.grid.2x2.fill" : "clock", open: $0.open, go: $0.url) }
         let web = asked.prefix(max(0, 9 - local.count)).map { Row(id: "w" + $0, title: $0, note: "", symbol: "magnifyingglass", open: false, go: "") }
-        let all: [Row] = browser.atBottom ? (local + web).reversed() : local + web
+        return browser.atBottom ? (local + web).reversed() : local + web
+    }
+    @ViewBuilder private var results: some View {
+        let all = rows
         VStack(alignment: .leading, spacing: 0) {
             ForEach(all) { r in
-                Button {
-                    let fresh = page == nil
-                    close()
-                    browser.go(r.go.isEmpty ? r.title : r.go, fresh: fresh)
-                } label: {
+                Button { take(r) } label: {
                     HStack(spacing: 14) {
                         Image(systemName: r.symbol).font(.system(size: 13)).foregroundStyle(r.open ? Ink.bright : Ink.dim).frame(width: 18)
                         Text(r.title).font(.system(size: 16)).foregroundStyle(Ink.text).lineLimit(1)
@@ -126,8 +148,10 @@ struct Pill: View {
                         Spacer(minLength: 0)
                     }
                     .frame(height: 46).contentShape(Rectangle())
+                    .background(RoundedRectangle(cornerRadius: 14).fill(.white.opacity(r.id == chosen ? 0.12 : 0)).padding(.horizontal, -12))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.plain).contentShape(.hoverEffect, RoundedRectangle(cornerRadius: 14).inset(by: -12)).hoverEffect(.highlight)
+                .accessibilityAddTraits(r.id == chosen ? .isSelected : [])
             }
             if all.isEmpty, !edited, page?.plain == true { Text("Not secure: this page came over plain http").font(.system(size: 13)).foregroundStyle(Ink.warning) }
         }

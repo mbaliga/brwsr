@@ -14,12 +14,13 @@ struct Wall: View {
         let pages = browser.listed
         let n = browser.settings.cols
         let w = size.width / CGFloat(n)
+        let dense = w < 90
         let h = w / BRCore.tileAspect(width: size.width, height: size.height)
         ScrollView(showsIndicators: false) {
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(w), spacing: 0), count: n), spacing: 0) {
                 if pages.isEmpty {
                     ForEach(browser.core.topSites, id: \.host) { s in
-                        Tile(host: s.host, address: s.host, name: s.title, picture: browser.pictures.load(s.host, "page"), dense: n > 4, size: CGSize(width: w, height: h), close: nil) {
+                        Tile(host: s.host, address: s.host, name: s.title, picture: browser.pictures.load(s.host, "page"), dense: dense, size: CGSize(width: w, height: h), close: nil) {
                             let p = browser.make(); browser.select(p); p.load(s.url)
                         }
                         .contextMenu {
@@ -29,7 +30,7 @@ struct Wall: View {
                     }
                 } else {
                     ForEach(pages) { p in
-                        Tile(host: p.host, address: BRCore.pretty(p.url), name: p.name, picture: p.picture ?? browser.pictures.load(p.host, "page"), dense: n > 4, size: CGSize(width: w, height: h),
+                        Tile(host: p.host, address: BRCore.pretty(p.url), name: p.name, picture: p.picture ?? browser.pictures.load(p.host, "page"), dense: dense, size: CGSize(width: w, height: h),
                              close: { withAnimation(.snappy(duration: 0.26)) { browser.close(p) } }) { browser.select(p) }
                     }
                 }
@@ -111,7 +112,7 @@ private struct Tile: View {
             }
             .frame(width: size.width, height: size.height).clipped().contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.plain).contentShape(.hoverEffect, Rectangle()).hoverEffect(.highlight)
         .accessibilityLabel(name + ", " + address)
         .overlay(alignment: .topTrailing) {
             if let close {
@@ -120,7 +121,7 @@ private struct Tile: View {
                         .frame(width: 26, height: 26).background(Circle().fill(Ink.surface.opacity(0.8)))
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).accessibilityLabel("Close \(name)")
+                .buttonStyle(.plain).contentShape(.hoverEffect, Circle().inset(by: 9)).hoverEffect(.highlight).accessibilityLabel("Close \(name)")
             }
         }
     }

@@ -26,7 +26,7 @@ struct AskBar: View {
         Strip(atBottom: atBottom, safe: safe) {
             Text(asking.title).font(.system(size: 18)).foregroundStyle(Ink.text).lineLimit(2).truncationMode(.middle)
             Text(asking.note).font(.system(size: 13)).foregroundStyle(Ink.dim).lineLimit(1)
-            HStack(spacing: 6) { Chip(text: asking.yes, accent: true) { answer(true) }; Chip(text: asking.no) { answer(false) } }
+            HStack(spacing: 6) { Chip(text: asking.yes, accent: true) { answer(true) }; Chip(text: asking.no) { answer(false) }.keyboardShortcut(.cancelAction) }
         }
     }
 }
@@ -46,7 +46,7 @@ struct QuestionView: View {
             if sign { field(SecureField("", text: $secret)) }
             HStack(spacing: 6) {
                 Chip(text: sign ? "Sign in" : "OK", accent: true) { answer(true, line, secret) }
-                if question.kind != .alert { Chip(text: "Cancel") { answer(false, "", "") } }
+                if question.kind != .alert { Chip(text: "Cancel") { answer(false, "", "") }.keyboardShortcut(.cancelAction) }
             }
         }
         .frame(maxWidth: 420, alignment: .leading).padding(32)
@@ -102,7 +102,7 @@ struct ZapBar: View {
                     if byText { Chip(text: "Wider") { up += 1; search() } }
                     if byText, up > 0 { Chip(text: "Narrower") { up -= 1; search() } }
                     Chip(text: "Point instead") { searching = false; query = ""; call("search('',0)") }
-                    Chip(text: "Done") { browser.stopTools() }
+                    Chip(text: "Done") { browser.stopTools() }.keyboardShortcut(.cancelAction)
                 }
             } else {
                 Text(page.zapped?.desc ?? "Tap anything on the page").font(.system(size: 14, design: page.zapped == nil ? .default : .monospaced)).foregroundStyle(page.zapped == nil ? Ink.dim : Ink.text).lineLimit(1)
@@ -113,7 +113,7 @@ struct ZapBar: View {
                     Chip(text: "Wider", enabled: on) { call("parent()") }
                     Chip(text: "Narrower", enabled: on) { call("child()") }
                     Chip(text: "Search") { searching = true; typing = true }
-                    Chip(text: "Done") { browser.stopTools() }
+                    Chip(text: "Done") { browser.stopTools() }.keyboardShortcut(.cancelAction)
                 }
             }
         }
@@ -142,7 +142,7 @@ struct FindBar: View {
             HStack(spacing: 4) {
                 Chip(text: "Next") { look(false) }
                 Chip(text: "Previous") { look(true) }
-                Chip(text: "Done") { browser.stopTools() }
+                Chip(text: "Done") { browser.stopTools() }.keyboardShortcut(.cancelAction)
             }
         }
         .onAppear { typing = true }

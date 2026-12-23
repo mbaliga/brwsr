@@ -18,6 +18,8 @@
 	<!-- Downloads show up in Files. -->
 	<key>UIFileSharingEnabled</key><true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key><true/>
+	<!-- A trackpad's pinch and scroll arrive as what they are. -->
+	<key>UIApplicationSupportsIndirectInputEvents</key><true/>
 	<key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
 	<key>UILaunchScreen</key><dict><key>UIColorName</key><string>Near</string></dict>
 	<key>UISupportedInterfaceOrientations</key>

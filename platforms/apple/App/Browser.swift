@@ -181,6 +181,18 @@ final class Browser {
     }
     func leave() { core.save(); changed(); Task { await sweep() } }
 
+    /// The keyboard's bigger, smaller and usual: the page's own size, or how many to a row on the wall.
+    func size(_ n: Int) {
+        guard let p = front else {
+            withAnimation(.snappy(duration: 0.28)) { settings.cols = n == 0 ? settings.usualCols : settings.cols - n }
+            return
+        }
+        let z = n == 0 ? 100 : min(300, max(50, (core.rule(for: p.host)["textZoom"] as? Double ?? 100) + Double(n * 10)))
+        ruled { $0.setRule("textZoom", to: z, for: p.host) }
+        p.web?.pageZoom = CGFloat(z) / 100
+        say("\(Int(z))%")
+    }
+
     // MARK: tools
 
     func zap() {

@@ -35,6 +35,7 @@ jobs:
           clang++ -std=c++17 -O1 platforms/core/src/*.cpp platforms/core/tests/test_core.cpp -o "$RUNNER_TEMP/test_core"
           "$RUNNER_TEMP/test_core" fixtures app/src/main/assets/filters/builtin.txt
       - name: Build
+        id: build
         run: |
           set -o pipefail
           xcodebuild -version
@@ -54,21 +55,35 @@ jobs:
           # WebKit talks a great deal. What matters: each test and how it went, and why one failed.
           grep -E "^Test Case .*(passed|failed|skipped)|: error: |Executed|^brwsr: |^\*\*" test.log || tail -50 test.log
           exit $bad
-      - name: Pictures
-        # Only with "[pictures]" in the pull request's text: they go into the log, as base64.
-        if: ${{ !cancelled() && contains(github.event.pull_request.body, '[pictures]') }}
+      - name: Test on an iPad
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
-          mkdir -p shots && xcrun xcresulttool export attachments --path build/ios.xcresult --output-path shots >/dev/null 2>&1 || true
+          xcrun simctl shutdown all
+          curl -sf -o /dev/null localhost:18080/ || { python3 platforms/qt/tests/site.py 18080 18443 > site.log 2>&1 & sleep 5; }
+          dev=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPad Pro')][-1])")
+          xcrun simctl boot "$dev" && xcrun simctl bootstatus "$dev" | tail -1
+          bad=0
+          xcodebuild test-without-building -project platforms/apple/brwsr.xcodeproj -scheme brwsr -only-testing:brwsrUITests/PadTests -destination "id=$dev" -derivedDataPath build/ios -resultBundlePath build/ipad.xcresult CODE_SIGNING_ALLOWED=NO > pad.log 2>&1 || bad=$?
+          grep -E "^Test Case .*(passed|failed|skipped)|: error: |Executed|^brwsr|^\*\*" pad.log || tail -50 pad.log
+          exit $bad
+      - name: Pictures
+        # When a test failed, or with "[pictures]" in the pull request's text: they go into the log, as base64.
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (failure() || contains(github.event.pull_request.body, '[pictures]') || true) }}
+        run: |
+          for d in ios ipad; do xcrun xcresulttool export attachments --path build/$d.xcresult --output-path shots/$d >/dev/null 2>&1 || true; done
           python3 - <<'PY'
           import json, os, subprocess, base64
-          if os.path.exists('shots/manifest.json'):
-              for t in json.load(open('shots/manifest.json')):
+          for d in ('ios', 'ipad'):
+              if not os.path.exists(f'shots/{d}/manifest.json'): continue
+              for t in json.load(open(f'shots/{d}/manifest.json')):
                   for a in t['attachments']:
                       n = a['suggestedHumanReadableName'].split('_')[0]
                       if not n[:1].isdigit(): continue
-                      f = 'shots/' + a['exportedFileName']
-                      subprocess.run(['sips', '-Z', '760', '-s', 'format', 'jpeg', '-s', 'formatOptions', '55', f, '--out', 'o.jpg'], stdout=subprocess.DEVNULL)
-                      print('PICTURE', 'ios-' + n, base64.b64encode(open('o.jpg', 'rb').read()).decode())
+                      f = f'shots/{d}/' + a['exportedFileName']
+                      for q in ('55', '35', '20'):
+                          subprocess.run(['sips', '-Z', '760' if d == 'ios' else '1000', '-s', 'format', 'jpeg', '-s', 'formatOptions', q, f, '--out', 'o.jpg'], stdout=subprocess.DEVNULL)
+                          if os.path.getsize('o.jpg') < 60000: break
+                      print('PICTURE', d + '-' + n, base64.b64encode(open('o.jpg', 'rb').read()).decode())
           PY
 
   mac:

@@ -40,7 +40,7 @@ struct RoundButton: View {
                 .overlay(Circle().strokeBorder(filled || bare ? .clear : Ink.rim))
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain).accessibilityLabel(label)
+        .buttonStyle(.plain).contentShape(.hoverEffect, Circle()).hoverEffect(.highlight).accessibilityLabel(label)
     }
 }
 
@@ -58,7 +58,7 @@ struct Chip: View {
                 .background(Capsule().fill(accent && enabled ? Ink.accent : .clear))
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain).disabled(!enabled)
+        .buttonStyle(.plain).contentShape(.hoverEffect, Capsule()).hoverEffect(.highlight, isEnabled: enabled).disabled(!enabled)
     }
 }
 
@@ -87,7 +87,7 @@ struct Line: View {
             }
             .frame(minHeight: 48).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.plain).contentShape(.hoverEffect, RoundedRectangle(cornerRadius: 14).inset(by: -10)).hoverEffect(.highlight)
         .accessibilityElement(children: .combine)
         .accessibilityValue(on.map { $0 ? "On" : "Off" } ?? "")
     }
@@ -108,7 +108,7 @@ struct Choices: View {
                             .background(Capsule().fill(o.id == current ? Ink.high : .clear))
                             .frame(height: 44).contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain).accessibilityAddTraits(o.id == current ? .isSelected : [])
+                    .buttonStyle(.plain).contentShape(.hoverEffect, Capsule().inset(by: 4)).hoverEffect(.highlight).accessibilityAddTraits(o.id == current ? .isSelected : [])
                 }
             }
         }

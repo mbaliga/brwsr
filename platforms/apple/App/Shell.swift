@@ -12,6 +12,7 @@ struct Shell: View {
             let inset = max(browser.settings.inset, g.safeAreaInsets.bottom + 10)
             ZStack {
                 Ink.near
+                Key(name: "Bigger", key: "=", with: .command) { browser.size(1) }     // the same key as +, without shift
                 if let p = browser.current {
                     Window(page: p).opacity(browser.onWall ? 0.001 : 1).allowsHitTesting(!browser.onWall)
                     if !browser.onWall, let problem = p.problem { ProblemView(page: p, problem: problem) }
@@ -35,6 +36,8 @@ struct Shell: View {
             }
             .frame(width: full.width, height: full.height)
             .ignoresSafeArea()
+            // A phone on its side is wide too, but has no height to go with it.
+            .onChange(of: full.width >= 700 && full.height >= 500, initial: true) { _, wide in browser.settings.wide = wide }
             .animation(.easeOut(duration: 0.17), value: browser.onWall)
             .animation(.easeOut(duration: 0.16), value: browser.pill)
             .animation(.easeOut(duration: 0.18), value: browser.toast)
@@ -42,16 +45,35 @@ struct Shell: View {
         .ignoresSafeArea(.keyboard, edges: browser.pill == nil && !browser.zapping && !browser.finding && browser.question == nil ? .all : [])
         .background(Ink.near)
         .persistentSystemOverlays(browser.onWall ? .automatic : .hidden)
-        .sheet(isPresented: Binding(get: { browser.sharing != nil }, set: { if !$0 { browser.sharing = nil } })) {
-            if let s = browser.sharing, let u = URL(string: s) { ShareSheet(items: [u]).presentationDetents([.medium, .large]) }
+    }
+}
+
+/// The system's share sheet. It lies behind the orb, so that on an iPad the sheet comes out of it.
+struct ShareFrom: UIViewRepresentable {
+    let browser: Browser
+    let what: String?
+    func makeUIView(context: Context) -> UIView { let v = UIView(); v.isUserInteractionEnabled = false; return v }
+    func updateUIView(_ v: UIView, context: Context) {
+        guard let what else { return }
+        DispatchQueue.main.async {      // not while SwiftUI is still drawing
+            guard browser.sharing != nil else { return }
+            browser.sharing = nil
+            guard let u = URL(string: what), let root = v.window?.rootViewController, root.presentedViewController == nil else { return }
+            let sheet = UIActivityViewController(activityItems: [u], applicationActivities: nil)
+            sheet.popoverPresentationController?.sourceView = v
+            sheet.popoverPresentationController?.sourceRect = v.bounds
+            root.present(sheet, animated: true)
         }
     }
 }
 
-struct ShareSheet: UIViewControllerRepresentable {
-    let items: [Any]
-    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: items, applicationActivities: nil) }
-    func updateUIViewController(_ c: UIActivityViewController, context: Context) {}
+/// A key for something that is on screen in another form, or closes it.
+struct Key: View {
+    let name: String
+    let key: KeyEquivalent
+    var with: EventModifiers = []
+    let action: () -> Void
+    var body: some View { Button(name, action: action).keyboardShortcut(key, modifiers: with).opacity(0).allowsHitTesting(false).accessibilityHidden(true) }
 }
 
 /// Shows whichever page is in front; the others keep their web view but leave the screen.
