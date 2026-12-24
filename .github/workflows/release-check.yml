@@ -1,0 +1,29 @@
+name: Release check
+
+# On every pull request: a line in CHANGELOG.md for every change people will notice, no version or
+# build number used twice, and the app and the changelog saying the same version.
+# Copied from mbaliga/asystemofcells/release-kit.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    # A private repo only ever builds on its owner's own runner.
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tools/release/release.test.mjs
+      - run: node tools/release/release.mjs check --base "origin/$BASE"
+        env:
+          BASE: ${{ github.base_ref }}

@@ -1,0 +1,98 @@
+name: Release draft
+
+# When a signed build finishes, puts its files into a draft release on GitHub, named after the version and with
+# that version's notes. Files on a release don't expire. The draft is private until the owner presses Publish.
+# It never publishes, and it never uploads to a store.
+# Copied from mbaliga/asystemofcells/release-kit.
+
+on:
+  workflow_run:
+    # Every workflow that makes files for people. Each adds its files to the same draft.
+    workflows: ['Signed release (Play upload)']
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-draft
+  cancel-in-progress: false
+
+jobs:
+  draft:
+    # Not for pull requests: those are signed with a throwaway key.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      (github.event.workflow_run.event == 'workflow_dispatch' || github.event.workflow_run.event == 'push') &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      MAIN: ${{ github.event.repository.default_branch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Is this a version that can go out?
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$SHA" "origin/$MAIN" || { echo "::error::This build is not from $MAIN. Merge first, then build."; exit 1; }
+          node tools/release/release.mjs check
+          read -r V CODE <<< "$(node tools/release/release.mjs version)"
+          state="$(gh release view "v$V" --json isDraft --jq .isDraft 2>/dev/null || echo none)"
+          [ "$state" != false ] || { echo "::error::$V is already out. Cut a new version before building again."; exit 1; }
+          { echo "V=$V"; echo "CODE=$CODE"; echo "STATE=$state"; } >> "$GITHUB_ENV"
+
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          path: built
+          merge-multiple: true
+
+      - name: Name the files after the version
+        run: |
+          set -euo pipefail
+          SLUG="$(node -p "require('./release/app.json').slug")"
+          mkdir -p out
+          while IFS= read -r -d '' f; do
+            b="$(basename "$f")"
+            case "$b" in
+              *UNSIGNED*|*TESTKEY*|*debug*) echo "::error::$b is not signed for release"; exit 1 ;;
+              *.aab) to="$SLUG-$V-$CODE-for-google-play.aab" ;;
+              *.apk) to="$SLUG-$V-$CODE.apk" ;;
+              *.txt|*.json) continue ;;
+              *) to="$SLUG-$V-$b" ;;
+            esac
+            [ ! -e "out/$to" ] || to="$SLUG-$V-$CODE-$b"
+            cp "$f" "out/$to"
+          done < <(find built -type f -print0 | sort -z)
+          [ -n "$(ls out)" ] || { echo "::error::The build left no files"; exit 1; }
+
+      - name: Put them in the draft
+        run: |
+          set -euo pipefail
+          NAME="$(node -p "require('./release/app.json').name")"
+          node tools/release/release.mjs notes "$V" > notes.md
+          if [ "$STATE" = none ]; then
+            gh release create "v$V" --draft --target "$SHA" --title "$NAME $V" --notes-file notes.md out/*
+          else
+            gh release edit "v$V" --draft --target "$SHA" --notes-file notes.md
+            gh release upload "v$V" --clobber out/*
+          fi
+          # One list of checksums for everything in the draft, whichever workflow brought it.
+          mkdir -p all && gh release download "v$V" --dir all --clobber
+          (cd all && rm -f SHA256SUMS.txt && sha256sum -- * > SHA256SUMS.txt)
+          gh release upload "v$V" --clobber all/SHA256SUMS.txt
+          { echo "### $NAME $V ($CODE) is in a draft"; echo "Nobody else can see it until you press Publish."; echo '```'; cat all/SHA256SUMS.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
