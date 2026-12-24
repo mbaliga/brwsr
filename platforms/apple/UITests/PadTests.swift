@@ -136,10 +136,12 @@ final class PadTests: XCTestCase {
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "selected == true")).firstMatch.exists, "the arrows choose")
         esc("Esc closes the address", until: { !address.exists }, otherwise: outside)
         press("l", .command)
-        type("localhost:18080/ask\n", into: address)
-        XCTAssertTrue(app.staticTexts["Delete it all?"].waitForExistence(timeout: 20))
+        // Not a question of the page's own: a page in the middle of asking one stands still, and so would this.
+        type("localhost:18080/file\n", into: address)
+        let no = app.buttons["Don't save"].firstMatch
+        XCTAssertTrue(no.waitForExistence(timeout: 20))
         picture("17-question")
-        esc("Esc says no", until: { !app.staticTexts["Delete it all?"].exists }, otherwise: { app.buttons["Cancel"].tap() })
+        esc("Esc says no", until: { !no.exists }, otherwise: { no.tap() })
     }
 
     func testThenANarrowWindow() {

@@ -52,7 +52,9 @@ final class Browser {
     var finding = false
     var toast = ""
     var asking: Asking?
-    var question: Question?
+    /// A page that asks stands still until it is answered. Anything that reads the screen aloud would wait for it, so it
+    /// is only shown the question.
+    var question: Question? { didSet { for p in pages { p.web?.accessibilityElementsHidden = question != nil } } }
     var sharing: String?
     var pill: PillMode?
     /// Bumped when something in the core that a view shows has changed.
