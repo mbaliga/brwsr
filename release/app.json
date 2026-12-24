@@ -1,0 +1,23 @@
+{
+  "slug": "brwzr",
+  "name": "Brwzr",
+  "repo": "mbaliga/brwsr",
+  "code": ["app/src/main/"],
+  "version": { "file": "app/build.gradle.kts", "name": "versionName = \"(.+?)\"", "code": "versionCode = (\\d+)" },
+  "playNotes": "fastlane/metadata/android/en-US/changelogs",
+  "platforms": [
+    {
+      "id": "android",
+      "state": "testing",
+      "needs": "Android 8 and later",
+      "text": "An early test build. It still has to spend time on real phones.",
+      "links": [
+        { "store": "github-file", "href": "https://github.com/mbaliga/brwsr/releases/download/brwsr-latest/brwsr-debug.apk", "label": "Download the test build", "note": "APK, 11 MB" }
+      ],
+      "absent": ["play", "fdroid"],
+      "source": "GitHub release brwsr-latest, built from 11bd779 on 2026-11-28"
+    }
+  ],
+  "roadmap": [],
+  "issues": []
+}
