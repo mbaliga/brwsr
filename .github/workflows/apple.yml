@@ -1,0 +1,143 @@
+name: Apple
+
+# brwsr for iPhone, iPad and Mac. On its own because Macs are few and slow: only when something they
+# build from changed, and a newer push waits for a run that has begun instead of ending it.
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - "platforms/**"
+      - "!platforms/click/**"
+      - "!platforms/**/*.md"
+      - "fixtures/**"
+      - "app/src/main/assets/**"
+      - ".github/workflows/apple.yml"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  apple:
+    name: iPhone and iPad (simulator)
+    runs-on: macos-15          # it carries Xcode 26 too, and GitHub has more of these free than of macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+      - name: The core, on Apple's compiler
+        run: |
+          clang++ -std=c++17 -O1 platforms/core/src/*.cpp platforms/core/tests/test_core.cpp -o "$RUNNER_TEMP/test_core"
+          "$RUNNER_TEMP/test_core" fixtures app/src/main/assets/filters/builtin.txt
+      - name: Build
+        id: build
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          xcodebuild build-for-testing -project platforms/apple/brwsr.xcodeproj -scheme brwsr -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E 'error:|\*\*' | sort -u | head -80
+      - name: Test on an iPhone
+        run: |
+          # Today's real lists, to see that WebKit takes every rule made from them.
+          mkdir -p "$RUNNER_TEMP/lists"
+          for u in easylist.to/easylist/easylist.txt easylist.to/easylist/easyprivacy.txt ublockorigin.github.io/uAssets/filters/filters.txt ublockorigin.github.io/uAssets/filters/privacy.txt secure.fanboy.co.nz/fanboy-annoyance.txt; do curl -sSfL -m 60 "https://$u" -o "$RUNNER_TEMP/lists/$(basename $(dirname $u))-$(basename $u)" || true; done
+          export TEST_RUNNER_BRWSR_LISTS="$RUNNER_TEMP/lists"
+          python3 platforms/qt/tests/site.py 18080 18443 > site.log 2>&1 &
+          for i in $(seq 30); do grep -q ready site.log && break; sleep 1; done
+          grep -q ready site.log || { cat site.log; exit 1; }
+          dev=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone') and 'SE' not in x['name']][-1])")
+          # Started, and WebKit woken, before the first test begins to count seconds.
+          xcrun simctl boot "$dev" && xcrun simctl bootstatus "$dev" | tail -1
+          xcrun simctl openurl "$dev" http://localhost:18080/log && sleep 15 || true
+          bad=0
+          xcodebuild test-without-building -project platforms/apple/brwsr.xcodeproj -scheme brwsr -destination "id=$dev" -derivedDataPath build/ios -resultBundlePath build/ios.xcresult CODE_SIGNING_ALLOWED=NO > test.log 2>&1 || bad=$?
+          # WebKit talks a great deal. What matters: each test and how it went, and why one failed.
+          grep -E "^Test Case .*(passed|failed|skipped)|: error: |Executed|^brwsr: |^\*\*" test.log || tail -50 test.log
+          exit $bad
+      - name: Test on an iPad
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          xcrun simctl shutdown all
+          curl -sf -o /dev/null localhost:18080/ || { python3 platforms/qt/tests/site.py 18080 18443 > site.log 2>&1 & sleep 5; }
+          dev=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPad Pro')][-1])")
+          xcrun simctl boot "$dev" && xcrun simctl bootstatus "$dev" | tail -1
+          bad=0
+          xcodebuild test-without-building -project platforms/apple/brwsr.xcodeproj -scheme brwsr -only-testing:brwsrUITests/PadTests -test-timeouts-enabled YES -maximum-test-execution-time-allowance 360 -destination "id=$dev" -derivedDataPath build/ios -resultBundlePath build/ipad.xcresult CODE_SIGNING_ALLOWED=NO > pad.log 2>&1 || bad=$?
+          grep -E "^Test Case .*(passed|failed|skipped)|: error: |Executed|^brwsr|^\*\*" pad.log || tail -50 pad.log
+          # Where the time went, when it went wrong.
+          [ $bad = 0 ] || grep -E "^ {4}t = " pad.log | grep -vE "Checking|Capturing|Find the|Get all|Requesting" | tail -150
+          exit $bad
+        timeout-minutes: 25
+      - name: Pictures
+        # When a test failed, or with "[pictures]" in the pull request's text: they go into the log, as base64.
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (failure() || contains(github.event.pull_request.body, '[pictures]')) }}
+        run: |
+          for d in ios ipad; do xcrun xcresulttool export attachments --path build/$d.xcresult --output-path shots/$d >/dev/null 2>&1 || true; done
+          python3 - <<'PY'
+          import json, os, subprocess, base64
+          for d in ('ios', 'ipad'):
+              if not os.path.exists(f'shots/{d}/manifest.json'): continue
+              for t in json.load(open(f'shots/{d}/manifest.json')):
+                  for a in t['attachments']:
+                      n = a['suggestedHumanReadableName'].split('_')[0]
+                      if not n[:1].isdigit(): continue
+                      f = f'shots/{d}/' + a['exportedFileName']
+                      for q in ('55', '35', '20'):
+                          subprocess.run(['sips', '-Z', '760' if d == 'ios' else '1000', '-s', 'format', 'jpeg', '-s', 'formatOptions', q, f, '--out', 'o.jpg'], stdout=subprocess.DEVNULL)
+                          if os.path.getsize('o.jpg') < 60000: break
+                      print('PICTURE', d + '-' + n, base64.b64encode(open('o.jpg', 'rb').read()).decode())
+          PY
+
+  mac:
+    name: Mac app (unsigned)
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.10.*"
+          modules: qtwebengine qtwebchannel qtpositioning
+          cache: true
+      - name: Build
+        run: |
+          cmake -S platforms/qt -B build/qt -DBRWSR_QT=6 -DBRWSR_TESTS=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0
+          cmake --build build/qt --parallel
+      - name: Package
+        run: |
+          mkdir -p dist/dmg && cp -R build/qt/brwsr.app dist/dmg/
+          macdeployqt dist/dmg/brwsr.app -qmldir=platforms/qt/qml -verbose=1
+          # An ad hoc signature: enough to run, not a developer's. Gatekeeper will still say so.
+          codesign --force --deep --sign - dist/dmg/brwsr.app
+          codesign --verify --deep dist/dmg/brwsr.app
+          ln -s /Applications dist/dmg/Applications
+          v=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' dist/dmg/brwsr.app/Contents/Info.plist)
+          hdiutil create -volname brwsr -srcfolder dist/dmg -ov -format UDZO "dist/brwsr-$v-mac-unsigned.dmg" >/dev/null
+          ls -l dist; lipo -archs dist/dmg/brwsr.app/Contents/MacOS/brwsr
+      - name: Start what is in the disk image
+        if: ${{ !cancelled() }}
+        run: |
+          hdiutil attach dist/*.dmg -mountpoint /tmp/dmg >/dev/null
+          env -i HOME="$HOME" PATH=/usr/bin:/bin /tmp/dmg/brwsr.app/Contents/MacOS/brwsr http://localhost:9/ > run.log 2>&1 & pid=$!
+          sleep 25
+          kill -0 $pid || { cat run.log; exit 1; }
+          pgrep -fl QtWebEngineProcess | head -2
+          grep -q "localhost:9" ~/Library/Application\ Support/brwsr/open.json || { cat run.log; exit 1; }
+          kill $pid
+          # The block lists it had time to fetch, as a person's first start does.
+          ls -l ~/Library/Application\ Support/brwsr/filters
+      - name: The app, driven by clicks and keys
+        if: ${{ !cancelled() }}
+        run: build/qt/test_app 2>&1 | grep -v 'ERROR:'
+        shell: bash -o pipefail {0}
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: brwsr-mac-unsigned
+          path: dist/*.dmg
+          retention-days: 14

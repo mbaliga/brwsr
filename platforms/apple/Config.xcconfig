@@ -1,0 +1,6 @@
+// The one place for the app's identity on Apple devices. The id is the Android one until that is decided otherwise.
+BRWSR_BUNDLE_ID = dev.aarso.brwsr
+MARKETING_VERSION = 0.1.0
+CURRENT_PROJECT_VERSION = 1
+// Set this to sign for a real iPhone or iPad.
+DEVELOPMENT_TEAM =

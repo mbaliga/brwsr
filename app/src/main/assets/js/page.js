@@ -28,6 +28,8 @@
 
   function hide(sel) { return sel + '{display:none!important}\n'; }
 
+  function inBody(list) { return list.split(',').map(function (x) { return 'body ' + x; }).join(','); }
+
   function buildCss(rule) {
     var out = '';
     if (cfg.cosmetic && !rule.adblockOff && cfg.lowly) out += cfg.lowly;
@@ -41,10 +43,13 @@
     if (rule.font) out += '*:not(code):not(pre):not(kbd):not(samp):not([class*="icon"]):not(i){font-family:' + rule.font + '!important}\n';
     if (rule.textCase) out += 'body *:not(code):not(pre):not(kbd):not(input):not(textarea):not(i):not([class*="icon"]){text-transform:' + rule.textCase + '!important}\n';
     if (rule.bg) {
+      // Spelled out rather than with :is(), which the engine on Ubuntu Touch is a version too old for.
       out += 'html,body{background:' + rule.bg + '!important}\n' +
-        'body :is(div,section,main,article,aside,header,footer,ul,ol,li,dl,dt,dd,table,tbody,thead,tr,td,th,form,fieldset,p,h1,h2,h3,h4,h5,h6,blockquote,figure){background-color:transparent!important}\n' +
+        inBody('div,section,main,article,aside,header,footer,ul,ol,li,dl,dt,dd,table,tbody,thead,tr,td,th,form,fieldset,p,h1,h2,h3,h4,h5,h6,blockquote,figure') +
+        '{background-color:transparent!important}\n' +
         // Things that open over the page stay solid, or their text would mix with what is under them.
-        'body :is(nav,dialog,[role="dialog"],[role="menu"],[role="listbox"],select,option,input,textarea){background-color:' + rule.bg + '!important}\n';
+        inBody('nav,dialog,[role="dialog"],[role="menu"],[role="listbox"],select,option,input,textarea') +
+        '{background-color:' + rule.bg + '!important}\n';
     }
     if (rule.fg) out += 'body,body *:not(a):not(a *):not(svg):not(svg *){color:' + rule.fg + '!important}\n';
     if (rule.link) out += 'a,a *:not(svg):not(svg *){color:' + rule.link + '!important}\n';

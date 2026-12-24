@@ -1,0 +1,31 @@
+# The address bar's local search. `case` starts afresh; open/hist add pages (hist: visits, age in days); find: query, limit -> addresses in order.
+case	open pages come before history
+open	https://en.wikipedia.org/wiki/Kotlin	Kotlin - Wikipedia
+hist	https://wikihow.com/	wikiHow	50	0
+find	wiki	6	https://en.wikipedia.org/wiki/Kotlin | https://wikihow.com/
+case	an open page is not listed again from history
+open	https://example.com/a	Example
+hist	http://www.example.com/a/	Example	1	0
+hist	https://example.com/b	Example B	1	0
+find	example	6	https://example.com/a | https://example.com/b
+case	every word must match
+hist	https://news.ycombinator.com/item?id=1	Show HN: a tiny browser	1	0
+hist	https://news.ycombinator.com/item?id=2	Ask HN: best editor?	1	0
+find	tiny browser	6	https://news.ycombinator.com/item?id=1
+find	tiny cats	6	~
+find	   	6	~
+case	a host match beats a title match
+hist	https://blog.example.org/post	Why github is great	1	0
+hist	https://github.com/mbaliga	mbaliga	1	0
+find	github	6	https://github.com/mbaliga | https://blog.example.org/post
+case	frequent and recent beats old and rare
+hist	https://a.com/	Notes	1	60
+hist	https://b.com/	Notes	20	1
+find	notes	6	https://b.com/ | https://a.com/
+case	the limit holds, and case doesn't matter
+hist	https://site1.com/	\u00c9tude	4	0
+hist	https://site2.com/	\u00c9tude	3	0
+hist	https://site3.com/	\u00c9tude	2	0
+hist	https://site4.com/	\u00c9tude	1	0
+find	SITE	2	https://site1.com/ | https://site2.com/
+find	\u00e9tude	1	https://site1.com/

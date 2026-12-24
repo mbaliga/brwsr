@@ -1,0 +1,204 @@
+name: Platforms
+
+# brwsr everywhere but Android: the shared C++ core, the Qt shell on Linux (Qt 5.15, as on Ubuntu
+# Touch, and Qt 6), the .deb, the Ubuntu Touch click, and Windows. The Mac, iPhone and iPad: apple.yml.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: platforms-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: ${{ matrix.qt == 6 && 'Linux, Qt 6, and the .deb' || 'Linux, Qt 5.15, and the core' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-26.04
+            qt: 6
+            packages: qt6-base-dev qt6-declarative-dev qt6-webengine-dev qml6-module-qtquick qml6-module-qtquick-window qml6-module-qtqml qml6-module-qtqml-models qml6-module-qtqml-workerscript qml6-module-qtwebengine
+          - os: ubuntu-24.04
+            qt: 5
+            packages: qtbase5-dev qtdeclarative5-dev qtwebengine5-dev qml-module-qtquick2 qml-module-qtquick-window2 qml-module-qtwebengine
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: The core, on its own
+        if: matrix.qt == 5
+        run: |
+          cmake -S platforms/core -B build/core -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/core -j"$(nproc)"
+          ctest --test-dir build/core --output-on-failure
+      - name: With today's real lists (speed, and that they still parse)
+        if: matrix.qt == 5
+        continue-on-error: true
+        run: |
+          mkdir lists && cd lists
+          for u in easylist.to/easylist/easylist.txt easylist.to/easylist/easyprivacy.txt ublockorigin.github.io/uAssets/filters/filters.txt ublockorigin.github.io/uAssets/filters/privacy.txt secure.fanboy.co.nz/fanboy-annoyance.txt adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt raw.githubusercontent.com/StevenBlack/hosts/master/hosts; do curl -sSfL -m 60 "https://$u" -o "$(basename $(dirname $u))-$(basename $u)"; done
+          ls -l
+          /usr/bin/time -f '%M KB at most' ../build/core/test_core ../fixtures ../app/src/main/assets/filters/builtin.txt *
+      - name: Qt ${{ matrix.qt }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends cmake g++ xvfb libgl1-mesa-dri openssl desktop-file-utils ${{ matrix.packages }} >/dev/null
+      - name: Build
+        run: |
+          cmake -S platforms/qt -B build/qt -DBRWSR_QT=${{ matrix.qt }} -DBRWSR_TESTS=ON
+          cmake --build build/qt -j"$(nproc)" 2>&1 | grep -vE '^\[ *[0-9]+%\] (Building|Automatic|Generating|Built)'
+      - name: Ubuntu Touch's own QML parts
+        if: matrix.qt == 5
+        run: |
+          sudo apt-get install -y --no-install-recommends qml-module-lomiri-components qml-module-lomiri-content >/dev/null
+          echo "BRWSR_HUB=$PWD/platforms/qt/qml/Hub.qml" >> "$GITHUB_ENV"
+      - name: The app, driven by clicks and keys
+        env:
+          # With "[pictures]" in the pull request's text, the log also holds what was on screen, as base64.
+          BRWSR_PICTURES: ${{ contains(github.event.pull_request.body, '[pictures]') && runner.temp || '' }}
+        run: xvfb-run -a -s "-screen 0 1280x900x24" build/qt/test_app 2>&1 | grep -vE 'libva|dbus|MESA|gpu_|ERROR:' 
+        shell: bash -o pipefail {0}
+      - name: The .deb
+        if: ${{ !cancelled() && matrix.qt == 6 }}
+        run: |
+          sudo apt-get install -y --no-install-recommends xdotool appstream >/dev/null
+          cmake -S platforms/qt -B build/deb -DBRWSR_QT=6
+          cmake --build build/deb -j"$(nproc)" >/dev/null
+          (cd build/deb && cpack)
+          ls -l build/deb/*.deb
+          dpkg-deb -I build/deb/*.deb
+          dpkg-deb -c build/deb/*.deb
+          desktop-file-validate platforms/qt/packaging/brwsr.desktop
+          appstreamcli validate --no-net build/deb/*.metainfo.xml
+      - name: Install it as a person would, and start it
+        if: ${{ !cancelled() && matrix.qt == 6 }}
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          sudo apt-get install -y --no-install-recommends ./build/deb/brwsr_*.deb >/dev/null
+          brwsr --version
+          xvfb-run -a -s "-screen 0 1280x900x24" bash -c '
+            brwsr --no-list-updates > run.log 2>&1 & pid=$!
+            for i in $(seq 40); do sleep 1; xdotool search --onlyvisible --name brwsr >/dev/null 2>&1 && break; done
+            xdotool search --onlyvisible --name brwsr && kill -0 $pid && echo "window is up" || { cat run.log; exit 1; }
+            brwsr http://localhost:9/ && echo "a second start handed its address over"
+            sleep 6; kill -0 $pid && pgrep -fa QtWebEngineProcess | head -3
+            ls ~/.local/share/brwsr; grep -q "localhost:9" ~/.local/share/brwsr/open.json || { cat run.log; exit 1; }
+            grep -iE "is not installed|Cannot assign|TypeError|ReferenceError|no usable sandbox" run.log && exit 1
+            kill $pid'
+      - uses: actions/upload-artifact@v4
+        if: matrix.qt == 6
+        continue-on-error: true
+        with:
+          name: brwsr-linux-deb
+          path: build/deb/*.deb
+          retention-days: 14
+
+  click:
+    name: Ubuntu Touch click (arm64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Clickable
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q clickable-ut==8.10.0
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+          bash platforms/click/podman-rootful-shim.sh "$RUNNER_TEMP/shim"
+          echo "$RUNNER_TEMP/shim" >> "$GITHUB_PATH"
+      - name: Build
+        run: clickable build --config platforms/click/clickable.yaml --arch arm64 --non-interactive --skip-review --output "$GITHUB_WORKSPACE/dist"
+      - name: Look inside
+        run: |
+          ls -l dist
+          mkdir x && cd x && ar x ../dist/*.click && tar xf data.tar.* && find . -type f | xargs ls -l
+          file brwsr | grep -q "aarch64"
+          cat brwsr.apparmor
+      - name: Review (as the OpenStore does)
+        run: clickable review --config platforms/click/clickable.yaml --arch arm64 --non-interactive "$(ls "$GITHUB_WORKSPACE"/dist/*.click)"
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: brwsr-ubuntu-touch-arm64
+          path: dist/*.click
+          retention-days: 14
+
+  windows:
+    name: Windows installer (unsigned)
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      # 6.10, not 6.11: aqtinstall 3.3 cannot find 6.11 for Windows, whose download
+      # folders are laid out differently. It is also the version the Linux job tests.
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.10.*"
+          arch: win64_msvc2022_64
+          modules: qtwebengine qtwebchannel qtpositioning
+          cache: true
+      - name: Build
+        shell: pwsh
+        run: |
+          cmake -S platforms/qt -B build/qt -DBRWSR_QT=6 -DBRWSR_TESTS=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/qt --config Release --parallel
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Package
+        shell: pwsh
+        run: |
+          mkdir dist/app | Out-Null
+          copy build/qt/Release/brwsr.exe dist/app/
+          copy LICENSE dist/app/
+          windeployqt --release --qmldir platforms/qt/qml --no-translations --no-system-d3d-compiler dist/app/brwsr.exe | Select-Object -Last 3
+          if ($LASTEXITCODE) { exit 1 }
+          $v = (Select-String -Path platforms/qt/CMakeLists.txt -Pattern 'project\(brwsr VERSION ([\d.]+)').Matches[0].Groups[1].Value
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DAppDir=$pwd\dist\app" "/DOutDir=$pwd\dist" "/DVersion=$v" platforms\qt\packaging\windows.iss
+          if ($LASTEXITCODE) { exit 1 }
+          dir dist
+      - name: Install it, start it, open an address
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem dist\*.exe).FullName
+          Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\brwsr\brwsr.exe"
+          # Only what was installed may be used, not the Qt this job built with.
+          $env:PATH = "C:\Windows\System32;C:\Windows"
+          $env:QT_PLUGIN_PATH = $null; $env:QML2_IMPORT_PATH = $null
+          $env:QT_FORCE_STDERR_LOGGING = 1
+          $p = Start-Process $exe -ArgumentList '--no-list-updates' -PassThru -RedirectStandardError said.txt
+          foreach ($i in 1..60) { Start-Sleep 1; $p.Refresh(); if ($p.MainWindowTitle) { break } }
+          "window: '$($p.MainWindowTitle)'"
+          if ($p.HasExited -or -not $p.MainWindowTitle) { Get-Content said.txt; exit 1 }
+          Start-Process $exe -ArgumentList 'http://localhost:9/' -Wait
+          Start-Sleep 5
+          if (-not (Get-Process QtWebEngineProcess -ErrorAction SilentlyContinue)) { "no engine process"; exit 1 }
+          Get-Content "$env:APPDATA\brwsr\open.json"
+          Stop-Process $p
+      - name: The app, driven by clicks and keys
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:QT_ROOT_DIR\bin;C:\Program Files\Git\usr\bin;$env:PATH"
+          build\qt\Release\test_app.exe -o results.txt,txt
+          $code = $LASTEXITCODE
+          # If the test itself went down, the little site it started is still there, holding the file.
+          Get-Process python -ErrorAction SilentlyContinue | Stop-Process -Force
+          Get-Content results.txt
+          exit $code
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: brwsr-windows-unsigned
+          path: dist/*.exe
+          retention-days: 14

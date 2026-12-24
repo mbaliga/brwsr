@@ -1,7 +1,7 @@
 // Exercises the injected page scripts (page.js, zappr.js, reader.js, desktop.js) in headless
 // Chromium: zaps, text zaps on late content, site CSS, GPC, the cosmetic survey, Nakd, Zappr tap/parent/
 // zap/search, read mode, refusing cookie banners, pages with a strict content policy, what a hostile
-// page can learn, and the desktop viewport rewrite.
+// page can learn, the desktop viewport rewrite, and what the other platforms add (platforms/shared/js).
 //
 //   cd tools/js-test && npm install && node injected-scripts.test.js
 
@@ -80,6 +80,15 @@ const check = (name, cond) => { cond ? ok++ : bad++; console.log((cond ? 'PASS '
   check('text search finds', tr.mode === 'text' && tr.count === 1);
   const zs = JSON.parse(await page.evaluate(() => __brwsrZappr.zapSearch()));
   check('zapSearch returns text rule', zs.type === 'text' && zs.text === 'real news');
+  // the same with a mouse, for the desktop builds: hover outlines, a click selects and goes nowhere
+  zmsgs.length = 0;
+  const box2 = await page.$eval('#target', e => { document.querySelectorAll('[data-brwsr-zapped]').forEach(z => z.removeAttribute('data-brwsr-zapped')); const r = e.getBoundingClientRect(); return { x: r.x + 3, y: r.y + 3 }; });
+  await page.mouse.move(box2.x, box2.y);
+  check('mouse outlines what is under it', await page.evaluate(() => [...document.querySelectorAll('[data-brwsr-ui]')].some(e => e.style.display === 'block' && /^a#target/.test(e.textContent))));
+  await page.mouse.click(box2.x, box2.y);
+  await page.waitForTimeout(100);
+  check('mouse click selects element once', zmsgs.filter(m => m[1].type === 'select' && m[1].selector === '#target').length === 1);
+  check('mouse click did not navigate', page.url() === 'http://example.test/');
   await page.evaluate(() => __brwsrZappr.stop());
   check('stop removes overlay', await page.evaluate(() => [...document.querySelectorAll('[data-brwsr-ui]')].every(e => e.style.display === 'none' || e.parentElement.style.display === 'none')));
 
@@ -152,6 +161,40 @@ const check = (name, cond) => { cond ? ok++ : bad++; console.log((cond ? 'PASS '
   check('read mode reopens', await p9.evaluate(readerJs) === 'on');
   const p10 = await open('http://noread.test/', '<h1>Search</h1><input><ul><li><a href=#>one</a></li><li><a href=#>two</a></li></ul>');
   check('read mode declines a page with no article', await p10.evaluate(readerJs) === 'none' && await p10.evaluate(() => !document.querySelector('[data-brwsr-reader]')));
+
+  // ---- scripts for the platforms other than Android ----
+  const S = path.join(__dirname, '../../platforms/shared/js/');
+  const said = [];
+  const p11 = await ctx.newPage();
+  p11.on('console', m => said.push(m.text()));
+  await p11.addInitScript(fs.readFileSync(S + 'bridge.js', 'utf8'));
+  await p11.addInitScript(pageJs);
+  await p11.addInitScript(fs.readFileSync(S + 'top.js', 'utf8').replace('__TOKEN__', 'tok'));
+  await p11.addInitScript(fs.readFileSync(S + 'world.js', 'utf8').replace('__GPC__', 'true'));
+  // "sandbox" makes storage throw, as an engine that refuses cookies does.
+  await p11.route('http://nostore.test/', r => r.fulfill({ body: '<p class="q">x</p>', contentType: 'text/html', headers: { 'content-security-policy': 'sandbox allow-scripts' } }));
+  await p11.goto('http://nostore.test/'); await p11.waitForTimeout(250);
+  check('a page says hello once, before anything else', said.findIndex(m => m === 'brwsr:tok:start:1') === 0 && said.filter(m => m.includes(':start:')).length === 1);
+  check('bridge speaks through the console', said.some(m => m.startsWith('brwsr:tok:survey:') && m.includes('.q')));
+  check('storage that throws is replaced by one that forgets', await p11.evaluate(() => {
+    localStorage.setItem('a', 1); localStorage.b = 'two';
+    const r = [localStorage.getItem('a'), localStorage.b, localStorage.length, Object.keys(localStorage).join(), localStorage.getItem('zz'), 'a' in localStorage, localStorage instanceof Storage];
+    delete localStorage.a; r.push(localStorage.length); sessionStorage.clear(); r.push(sessionStorage.length);
+    return JSON.stringify(r) === JSON.stringify(['1', 'two', 2, 'a,b', null, true, true, 1, 0]);
+  }));
+  const pinch = (from, to) => p11.evaluate(([from, to]) => {
+    const t = (type, d) => { const mk = (i, x) => new Touch({ identifier: i, target: document.body, clientX: x, clientY: 50 }); const ts = [mk(1, 200 - d / 2), mk(2, 200 + d / 2)]; dispatchEvent(new TouchEvent(type, { touches: ts, bubbles: true })); };
+    t('touchstart', from); t('touchmove', (from + to) / 2); t('touchmove', to); t('touchmove', to - 5);
+  }, [from, to]);
+  await pinch(300, 280); await pinch(300, 500); await pinch(80, 20);
+  check('a nudge, a spread and a tiny pinch stay on the page', !said.some(m => m.includes(':wall:')));
+  await pinch(300, 150);
+  check('a pinch goes to the wall once', said.filter(m => m === 'brwsr:tok:wall:1').length === 1);
+  const p12 = await ctx.newPage();
+  await p12.addInitScript(fs.readFileSync(S + 'world.js', 'utf8').replace('__GPC__', 'true'));
+  await p12.route('http://store.test/', r => r.fulfill({ body: '<p>x', contentType: 'text/html' }));
+  await p12.goto('http://store.test/');
+  check('storage that works is left alone, and GPC reads true', await p12.evaluate(() => Object.prototype.toString.call(localStorage) === '[object Storage]' && !('map' in localStorage) && navigator.globalPrivacyControl === true));
 
   console.log(`\n${ok} passed, ${bad} failed`);
   await b.close();

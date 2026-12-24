@@ -1,0 +1,96 @@
+# The blocker. `engine` starts a fresh one, `rule` adds a line to it, the rest ask it things.
+engine	a domain rule covers the domain and what is under it
+rule	||ads.example.com^
+block	https://ads.example.com/x.js	news.com	true
+block	https://cdn.ads.example.com/x.js	news.com	true
+block	https://example.com/x.js	news.com	false
+block	https://badads.example.com/x.js	news.com	false
+block	HTTPS://ADS.example.com:443/x.js	news.com	true
+engine	hosts files and bare names
+rule	0.0.0.0 tracker.net
+rule	127.0.0.1 localhost
+rule	plain-list.io
+rule	# comment
+rule	0.0.0.0 noted.net # why
+block	http://tracker.net/p	~	true
+block	http://a.plain-list.io/p	~	true
+block	http://localhost/p	~	false
+block	http://noted.net/	~	true
+engine	wildcards, separators and anchors
+rule	/banner/*/img^
+rule	|https://evil.com/track
+rule	||cdn.net/ads.js|
+block	https://site.com/banner/123/img?x=1	site.com	true
+block	https://site.com/banner/123/img	site.com	true
+block	https://site.com/banner/123/imgs	site.com	false
+block	https://site.com/banner/1/imgs/2/img/	site.com	true
+block	https://evil.com/track/1	x.com	true
+block	http://x.com/?u=https://evil.com/track	x.com	false
+block	https://static.cdn.net/ads.js	x.com	true
+block	https://static.cdn.net/ads.js?v=2	x.com	false
+block	https://x.com/?u=cdn.net/ads.js	x.com	false
+engine	party
+rule	||widgets.com^$third-party
+rule	||own.com/beacon$~third-party
+block	https://widgets.com/w.js	blog.org	true
+block	https://widgets.com/w.js	widgets.com	false
+block	https://cdn.widgets.com/w.js	www.widgets.com	false
+block	https://own.com/beacon	own.com	true
+block	https://own.com/beacon	x.com	false
+engine	only on some sites
+rule	/promo.js$domain=shop.com|~safe.shop.com
+block	https://cdn.x/promo.js	shop.com	true
+block	https://cdn.x/promo.js	m.shop.com	true
+block	https://cdn.x/promo.js	safe.shop.com	false
+block	https://cdn.x/promo.js	other.com	false
+block	https://cdn.x/promo.js	~	false
+engine	exceptions win
+rule	||cdn.com^
+rule	@@||cdn.com/jquery.js
+rule	||blocked.org^
+rule	@@||blocked.org^$document
+block	https://cdn.com/ad.js	x.com	true
+block	https://cdn.com/jquery.js	x.com	false
+block	https://blocked.org/a	x.com	false
+blockedDomain	cdn.com	true
+blockedDomain	a.cdn.com	true
+blockedDomain	blocked.org	false
+engine	what can't be honoured is skipped, never half-applied
+rule	||x.com^$redirect=noop.js
+rule	||popup.com^$popup
+rule	example.com##+js(abort-on-property-read, ads)
+rule	example.com#?#div:has-text(Sponsored)
+rule	||y.com^$csp=script-src 'none'
+rule	||z.com^$denyallow=a.com
+rule	||t.com^$removeparam=utm
+block	https://x.com/a	~	false
+block	https://popup.com/a	~	false
+block	https://y.com/a	~	false
+block	https://z.com/a	~	false
+block	https://t.com/a	~	false
+site	example.com	~
+skipped	6
+engine	regular expressions
+rule	/^https?:\\/\\/[a-z]{8}\\.xyz\\//
+block	https://abcdefgh.xyz/p	~	true
+block	https://abc.xyz/p	~	false
+engine	hiding rules
+rule	##.ad
+rule	news.com,~m.news.com##.promo
+rule	news.com#@#.ad
+rule	###banner
+generic	.ad | #banner
+site	news.com	.promo
+site	m.news.com	.promo
+site	other.com	~
+except	news.com	.ad
+engine	generic rules are only sent where they can match
+rule	##.ad-box > span
+rule	###sky
+rule	##[data-ad]
+rule	##div.promo
+rule	##.a\\:b
+keyed	.ad-box | .other	.ad-box > span
+keyed	#sky	#sky
+keyed	.ad-boxes	~
+lowly	[data-ad] | div.promo
