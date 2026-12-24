@@ -44,10 +44,14 @@ final class PadTests: XCTestCase {
         wait(for: [ready], timeout: 10)
         f.typeText(text)
     }
-    /// Esc. What should be there after it is looked for; when it isn't, the walk goes on by another way.
+    /// Esc, or ⌘. which iPadOS counts as the same for keyboards without one: the simulator doesn't pass every Esc on.
+    /// When neither is heard, the walk goes on by another way.
     private func esc(_ what: String, until done: () -> Bool, otherwise: () -> Void) {
-        press(.escape)
-        for _ in 0..<8 where !done() { wait(0.5) }
+        for (name, key) in [("Esc", { self.press(.escape) }), ("⌘.", { self.press(".", .command) })] where !done() {
+            key()
+            for _ in 0..<6 where !done() { wait(0.5) }
+            print("brwsr pad:", what, name, done())
+        }
         XCTAssertTrue(done(), what)
         if !done() { otherwise(); wait(1) }
     }
