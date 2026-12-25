@@ -33,6 +33,9 @@ engine. Words are sent for suggestions; anything that reads as an address is not
 The menu holds **Read mode**, **Zappr**, **Customize**, **Nakd**, **Desktop site**, **Block ads &
 trackers**, **Allow cookies**, **JavaScript**, **Pin to landing** and **Settings**.
 
+Not there yet: anything on holding a link, find in page, a password box for addresses that ask for
+one before the page opens (some routers do), and saving files a page makes itself.
+
 ## Refused by default
 
 - **Cookies**, all of them, until you allow a site from its menu. Android has one cookie switch per
@@ -43,8 +46,9 @@ trackers**, **Allow cookies**, **JavaScript**, **Pin to landing** and **Settings
   Never an accept.
 - **Ads and trackers**, in the network with EasyList, EasyPrivacy, uBlock filters, uBlock Privacy,
   AdGuard DNS, Peter Lowe's list, StevenBlack hosts, Fanboy Annoyances and URLhaus. A built-in
-  list ([`builtin.txt`](app/src/main/assets/filters/builtin.txt)) works offline from the first page. Lists
-  refresh every 4 days, or on demand. Requests from service workers go through the same filter.
+  list ([`builtin.txt`](app/src/main/assets/filters/builtin.txt)) is in force before the first page opens,
+  offline too; the downloaded lists join a moment later, once they have been read. They refresh
+  every 4 days, or on demand. Requests from service workers go through the same filter.
 - **Ad spaces**: site-specific rules, plus the generic ones served the way uBlock does it. The page
   reports the classes and ids it has, and only rules that can match are injected.
 - **Pop-ups** without a tap, pop-ups that lead to an ad domain, and jumps to ad domains that no one
@@ -56,14 +60,20 @@ Global Privacy Control is on: `navigator.globalPrivacyControl` on every page, an
 
 The engine ([`FilterEngine`](app/src/main/java/dev/aarso/brwsr/adblock/FilterEngine.kt)) understands
 hosts files, `||domain^`, wildcard/anchor/separator patterns, `/regex/`, `@@` exceptions,
-`$third-party`, `$domain=`, and `##` / `#@#` cosmetic rules. Rules it can't honour faithfully
-(scriptlets, `$redirect`, `$csp`, procedural selectors) are skipped, never half-applied.
+`$third-party`, `$domain=`, kinds of request (`$script`, `$~image`), and `##` / `#@#` cosmetic rules.
+Android doesn't say what a request is for, so the kind is read from its `Accept` header and file
+ending ([`RequestKind`](app/src/main/java/dev/aarso/brwsr/adblock/RequestKind.kt)). Where that leaves a
+doubt, a rule for some kinds only lets the request through. Rules it can't honour (scriptlets,
+`$redirect`, `$csp`, procedural selectors) are skipped.
 
 ## Security
 
-- A bad certificate is never opened, and there is no button to go on.
+- When a page sends itself somewhere, the address, the icon and the site's switches stay with the page
+  on the screen until the new one has arrived. An address you asked for shows at once.
+- A bad certificate is never opened, and there is no button to go on. If the address asked for was
+  plain http, the page over http is still offered.
 - Public http addresses are tried over https first. If that fails, a page explains it, and the plain
-  page opens only on a tap. Local and private addresses are left on http.
+  page opens only on a tap. Local and private addresses, and ones with a port number, are left on http.
 - `javascript:`, `file:`, `content:` and `data:` are never loaded, from the address bar, a page or
   another app. Links to other apps need a tap; a page's `intent:` may name an app and an address,
   and nothing else in it is kept.

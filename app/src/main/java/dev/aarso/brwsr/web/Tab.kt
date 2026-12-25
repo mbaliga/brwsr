@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.webkit.ScriptHandler
+import dev.aarso.brwsr.core.Hosts
+import dev.aarso.brwsr.core.PageAddress
 import java.util.UUID
 
 /** Why a page isn't there. [canContinue] = the user may choose to open it over plain http. */
@@ -40,10 +42,18 @@ class Tab(val id: Long, private val create: (Tab) -> WebView) {
     /** Bridge secret for this WebView (see [JsBridge]). */
     val token: String = UUID.randomUUID().toString().replace("-", "")
 
-    var url by mutableStateOf<String?>(null)
+    internal var address by mutableStateOf(PageAddress())
+    /** The address to show: the refused page's while its notice is up, else [PageAddress.shown]. */
+    val url: String? get() = problem?.url ?: address.shown
+    /** The site [url] names: whose switches the menu shows and changes. */
+    val site: String? get() = Hosts.hostOf(url.orEmpty())
+    /** The site of the page that is really there: whose pictures, icon and hidden parts these are. */
+    val arrivedSite: String? get() = Hosts.hostOf(address.arrived.orEmpty())
     var title by mutableStateOf("")
     var progress by mutableIntStateOf(100)
-    var favicon by mutableStateOf<ImageBitmap?>(null)
+    private var ownIcon by mutableStateOf<Pair<String, ImageBitmap>?>(null)
+    /** The page's icon, only while its own site is the one shown. */
+    val favicon: ImageBitmap? get() = ownIcon?.takeIf { it.first == site }?.second
     var thumb by mutableStateOf<ImageBitmap?>(null)
     var canGoBack by mutableStateOf(false)
     var canGoForward by mutableStateOf(false)
@@ -65,8 +75,12 @@ class Tab(val id: Long, private val create: (Tab) -> WebView) {
     internal var opener: Tab? = null
     /** Opened by a page rather than by the user: closed again if it turns out to be an ad. */
     internal var popup = false
+    /** A page opened this and nothing has arrived in it yet, so there is no address to give it. */
+    val opening: Boolean get() = popup && url == null
 
-    /** Read from WebView IO threads by the request filter. */
+    fun keepIcon(site: String, icon: ImageBitmap) { ownIcon = site to icon }
+
+    /** The site requests are judged by: where the page is heading, once it is. Read from WebView IO threads. */
     @Volatile var pageHost: String? = null
     @Volatile var adblockActive: Boolean = true
 

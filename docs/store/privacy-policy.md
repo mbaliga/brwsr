@@ -84,6 +84,7 @@ refused.
 
 A page whose security certificate is not valid is not opened. Addresses without https are tried
 over https first; if that fails, the app says so and opens the plain page only if you choose to.
+Addresses on your own network, and ones with a port number, are opened as they are.
 
 Google Safe Browsing, part of Android's WebView, is left on where the phone provides it. It checks addresses against lists of
 dangerous sites and is run by Google under its own policy. The app opts out of the usage

@@ -11,12 +11,12 @@ On a page there is only the orb. It shows the site's icon, and a ring that fills
 The address bar finds your open pages and your history as you type, along with suggestions from the search engine you chose: DuckDuckGo, Startpage, Brave, Google or Kagi. Suggestions can be switched off.
 
 NO, BY DEFAULT
-• Cookies are refused. Allow them for a site when you want to sign in there
+• Cookies are refused. Allow them for a site when you want to sign in there. Other site data, such as local storage, is kept until you clear it
 • Cookie pop-ups are hidden, and the common ones are answered with "reject"
 • Ads and trackers are blocked, from a built-in list and nine community lists that you can switch on and off
 • Pop-ups you did not tap for are blocked
 • Sites cannot use your location, camera or microphone
-• Plain http addresses are tried over https first, and you are asked before the insecure page opens
+• Plain http addresses are tried over https first, and you are asked before the insecure page opens. Local addresses, and ones with a port number, open as they are
 • No download starts until you tap Save
 Filter lists are not perfect. Some ads will get through and some pages may break. Switch blocking off for a site from its menu.
 
@@ -35,6 +35,12 @@ ALSO
 • Full screen, file uploads, full-screen video, links and shared text from other apps
 
 WHAT IT DOES NOT HAVE
-No accounts, no analytics, no ads of its own, and no server of ours. What you browse is not sent to us. There is also no private mode, no sync, no bookmarks screen, no extensions and no password manager. History, allowed cookies and the wall's pictures stay on your phone until you clear them in Settings.
+No accounts, no analytics, no ads of its own, and no server of ours. What you browse is not sent to us. There is also no private mode, no sync, no bookmarks screen, no extensions and no password manager.
+Some everyday things are missing too:
+• Holding a link or a picture does nothing: no "open in new page", copy or save
+• No find in page
+• No password box for addresses that ask for one before the page opens, as some routers do
+• Files that a page makes itself, such as an export from a web app, can't be saved. Ordinary downloads can
+History, allowed cookies and the wall's pictures stay on your phone until you clear them in Settings.
 
 Pages are drawn by the Android System WebView on your phone, which Android keeps up to date. The sites you visit have their own privacy practices, which brwsr does not control.

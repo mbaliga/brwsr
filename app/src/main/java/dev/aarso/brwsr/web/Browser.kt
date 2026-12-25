@@ -43,11 +43,13 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import dev.aarso.brwsr.adblock.FilterLists
+import dev.aarso.brwsr.adblock.RequestKind
 import dev.aarso.brwsr.core.DownloadName
 import dev.aarso.brwsr.core.Hosts
 import dev.aarso.brwsr.core.LinkKind
 import dev.aarso.brwsr.core.NavPolicy
 import dev.aarso.brwsr.core.OmniIndex
+import dev.aarso.brwsr.core.PageAddress
 import dev.aarso.brwsr.core.SiteOrigins
 import dev.aarso.brwsr.core.UrlInput
 import dev.aarso.brwsr.data.History
@@ -230,15 +232,22 @@ class Browser(
         load(blank ?: newTab(), url)
     }
 
-    fun load(tab: Tab, asked: String) {
+    /** The user asked for this address. */
+    fun load(tab: Tab, asked: String) = open(tab, asked, byUser = true)
+
+    /** The page itself wants to go there, so the address waits until the new page has arrived. */
+    private fun follow(tab: Tab, url: String, isRedirect: Boolean = false) = open(tab, url, byUser = false, isRedirect)
+
+    private fun open(tab: Tab, asked: String, byUser: Boolean, isRedirect: Boolean = false) {
         if (!NavPolicy.isWeb(asked) && asked != "about:blank") return
         val url = secure(tab, asked)
-        tab.landing = false
+        tab.navigatingTo = url
+        tab.address = if (byUser) tab.address.asking(url) else tab.address.leaving(isRedirect)
+        // A page can't bring itself out from behind the wall.
+        if (byUser) tab.landing = false
         tab.pendingUrl = null
         tab.problem = null
         tab.reading = false
-        tab.url = url
-        tab.navigatingTo = url
         applySiteSettings(tab, Hosts.hostOf(url))
         val headers = if (settings.sendGpc) mapOf("Sec-GPC" to "1", "DNT" to "1") else emptyMap()
         tab.webView.loadUrl(url, headers)
@@ -274,11 +283,12 @@ class Browser(
         val wv = t.webViewOrNull
         if (t.problem != null) {
             // A refused page never replaced the one before it, so that one is still there.
+            val refused = t.url
             t.problem = null
+            if (t.url == null) { goHome(); return true }
             val under = wv?.url
-            if (under != null && under != t.url && NavPolicy.isWeb(under)) {
-                t.url = under
-                applySiteSettings(t, Hosts.hostOf(under))
+            if (under != null && under != refused && NavPolicy.isWeb(under)) {
+                applySiteSettings(t, t.arrivedSite)
                 return true
             }
         }
@@ -307,6 +317,7 @@ class Browser(
         if (i !in 0 until list.size) return
         val url = list.getItemAtIndex(i).url
         t.navigatingTo = url
+        t.address = t.address.settled()
         t.upgradedFrom = null
         t.httpAsked = false
         applySiteSettings(t, Hosts.hostOf(url))
@@ -327,7 +338,7 @@ class Browser(
     fun restore(urls: List<String>) {
         urls.filter(NavPolicy::isWeb).forEach { u ->
             val t = Tab(nextId++, ::openWebView)
-            t.url = u
+            t.address = PageAddress().asking(u)
             t.pendingUrl = u
             t.pageHost = Hosts.hostOf(u)
             t.title = history.titleOf(u)
@@ -364,7 +375,7 @@ class Browser(
     fun cookiesAllowed(host: String?): Boolean = !settings.rejectCookies || rules.cookiesAllowed(host)
 
     /** Hosts of the open pages that may not keep cookies. */
-    private fun uninvited(): List<String> = tabs.mapNotNull { it.pageHost }.filterNot(::cookiesAllowed)
+    private fun uninvited(): List<String> = tabs.flatMap { listOfNotNull(it.pageHost, it.arrivedSite) }.filterNot(::cookiesAllowed)
 
     private fun followCookies(t: Tab) {
         if (t !== current) return
@@ -375,7 +386,7 @@ class Browser(
 
     fun setCookies(allow: Boolean) {
         val t = current ?: return
-        val host = t.pageHost ?: return
+        val host = t.site ?: return
         if (allow) {
             rules.update(host) { it.copy(cookies = true) }
         } else {
@@ -401,23 +412,23 @@ class Browser(
 
     // ---- per-site switches --------------------------------------------------------------
 
-    fun ruleFor(tab: Tab?): SiteRule = rules.of(tab?.pageHost)
+    fun ruleFor(tab: Tab?): SiteRule = rules.of(tab?.site)
 
     fun updateRule(change: (SiteRule) -> SiteRule) {
-        val host = current?.pageHost ?: return
+        val host = current?.site ?: return
         rules.update(host, change)
     }
 
     fun setDesktop(on: Boolean) {
         val t = current ?: return
-        t.pageHost?.let { h -> rules.update(h) { it.copy(desktop = on) } }
+        t.site?.let { h -> rules.update(h) { it.copy(desktop = on) } }
         applyDesktop(t, on)
         t.webView.reload()
     }
 
     fun setJsEnabled(on: Boolean) {
         updateRule { it.copy(jsOff = !on) }
-        current?.let { applySiteSettings(it, it.pageHost); it.webView.reload() }
+        current?.let { applySiteSettings(it, it.site); it.webView.reload() }
     }
 
     fun setAdblockForSite(on: Boolean) {
@@ -484,7 +495,7 @@ class Browser(
 
     fun zap(similar: Boolean) {
         val t = current ?: return
-        val host = t.pageHost ?: return
+        val host = t.arrivedSite ?: return
         t.webView.evaluateJavascript("window.__brwsrZappr&&__brwsrZappr.zap($similar)") { raw ->
             val sel = Scripts.decode(raw) ?: return@evaluateJavascript
             rules.update(host) { r -> if (sel in r.zaps) r else r.copy(zaps = r.zaps + sel) }
@@ -508,7 +519,7 @@ class Browser(
 
     fun zapSearch() {
         val t = current ?: return
-        val host = t.pageHost ?: return
+        val host = t.arrivedSite ?: return
         t.webView.evaluateJavascript("window.__brwsrZappr&&__brwsrZappr.zapSearch()") { raw ->
             val o = Scripts.decode(raw)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return@evaluateJavascript
             rules.update(host) { r ->
@@ -567,7 +578,7 @@ class Browser(
 
     /** The rule for the page that is showing, for WebViews or ports the registered scripts can't cover. */
     private fun pushRule(t: Tab, wv: WebView) {
-        wv.evaluateJavascript(scripts.siteRule(rules.forPage(t.pageHost)), null)
+        wv.evaluateJavascript(scripts.siteRule(rules.forPage(t.arrivedSite)), null)
     }
 
     private fun applyDesktop(t: Tab, on: Boolean) {
@@ -597,7 +608,7 @@ class Browser(
 
     /** Cosmetic CSS that depends on the page: the list's site-specific rules. */
     private fun pushSiteCss(t: Tab) {
-        val host = t.pageHost ?: return
+        val host = t.arrivedSite ?: return
         if (t.siteCssPushedFor == t.url) return
         t.siteCssPushedFor = t.url
         if (!t.adblockActive || !settings.cosmetic) return
@@ -669,13 +680,16 @@ class Browser(
                     if (!settings.adblock) return null
                     val from = request.requestHeaders.entries.firstOrNull { it.key.equals("Referer", true) || it.key.equals("Origin", true) }
                     val host = from?.value?.let(Hosts::hostOf)
-                    if (rules.of(host).adblockOff || !filters.engine.shouldBlock(request.url.toString(), host)) return null
+                    if (rules.of(host).adblockOff || !filters.engine.shouldBlock(request.url.toString(), host, kindOf(request))) return null
                     filters.blockedCount.incrementAndGet()
                     return nothing()
                 }
             })
         }
     }
+
+    private fun kindOf(request: WebResourceRequest): Int =
+        RequestKind.of(request.requestHeaders.entries.firstOrNull { it.key.equals("Accept", true) }?.value, request.url.toString())
 
     private fun nothing() = WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
 
@@ -687,7 +701,7 @@ class Browser(
             if (request.isForMainFrame || !t.adblockActive) return null
             val url = request.url.toString()
             if (!url.startsWith("http")) return null
-            if (!filters.engine.shouldBlock(url, t.pageHost)) return null
+            if (!filters.engine.shouldBlock(url, t.pageHost, kindOf(request))) return null
             filters.blockedCount.incrementAndGet()
             main.post { t.blocked++ }
             return nothing()
@@ -717,23 +731,24 @@ class Browser(
                     fail(t, PageProblem(PageProblem.Kind.NoHttps, url, host.orEmpty(), canContinue = true))
                     return true
                 }
-                load(t, url)
+                follow(t, url, request.isRedirect)
                 return true
             }
             val r = rules.of(host)
             if (view.settings.javaScriptEnabled == r.jsOff || r.desktop != t.desktop) {
-                load(t, url)
+                follow(t, url, request.isRedirect)
                 return true
             }
             t.navigatingTo = url
+            t.address = t.address.leaving(request.isRedirect)
             t.problem = null
             if (!request.isRedirect) { t.upgradedFrom = null; t.httpAsked = false }
             if (visible(t)) gate.follow(cookiesAllowed(host), uninvited())
             return false
         }
 
+        // For a page's own jump this comes before anything has arrived, so it never sets the address.
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-            t.url = url
             if (t.problem?.url != url) t.problem = null
             t.reading = false
             // Pages that set no background expect white, as in every other browser.
@@ -744,30 +759,36 @@ class Browser(
             t.minScale = Float.MAX_VALUE
             val host = Hosts.hostOf(url)
             if (host != t.pageHost || view.settings.textZoom != rules.of(host).textZoom) applySiteSettings(t, host)
-            t.favicon = host?.let { topSites.icons[it] }
         }
 
         override fun onPageCommitVisible(view: WebView, url: String) {
             if (!docStart) view.evaluateJavascript(scripts.page(t.token, settings, filters.engine), null)
-            if (!docStart || Uri.parse(url).port != -1) pushRule(t, view)
+            // Ports, and names that can't be written as a rule, miss the scripts registered per site.
+            if (!docStart || Uri.parse(url).port != -1 || Hosts.hostOf(url)?.let(SiteOrigins::of).isNullOrEmpty()) pushRule(t, view)
             pushSiteCss(t)
         }
 
         override fun onPageFinished(view: WebView, url: String) {
-            if (t.problem == null) t.url = url
+            val here = t.address.arrived
+            // Also said of a load that was stopped: the page that was there still is.
+            if (here != null && !PageAddress.same(url, here) && PageAddress.same(url, t.navigatingTo)) settleSoon(t, onceIdle = true)
             t.canGoBack = view.canGoBack()
             t.canGoForward = view.canGoForward()
             pushSiteCss(t)
-            if (t.lastRecorded != url && url.startsWith("http") && t.problem == null) {
-                t.lastRecorded = url
-                topSites.recordVisit(url, view.title)
-                history.record(url, view.title)
+            if (here != null && t.lastRecorded != here && here.startsWith("http") && t.problem == null && t.address.asked == null) {
+                t.lastRecorded = here
+                topSites.recordVisit(here, view.title)
+                history.record(here, view.title)
             }
             main.postDelayed({ if (current === t && !t.landing && t.progress >= 100) captureThumb(t, keep = true) }, 1500)
         }
 
+        /** WebView calls this when a page has arrived, and when one changes its own address in place. */
         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
-            t.url = url
+            val before = t.arrivedSite
+            t.address = t.address.arriving(url)
+            val now = t.arrivedSite
+            if (now != before && now != t.pageHost) applySiteSettings(t, now)
             t.canGoBack = view.canGoBack()
             t.canGoForward = view.canGoForward()
         }
@@ -784,6 +805,7 @@ class Browser(
             t.desktop = false
             t.reading = false
             t.pendingUrl = url
+            t.address = if (url == null) PageAddress() else PageAddress().asking(url)
             if (zappr.active) { zappr.active = false; zappr.reset() }
             val now = SystemClock.elapsedRealtime()
             val again = now - t.lastCrash < 10_000
@@ -822,7 +844,8 @@ class Browser(
 
     private fun fail(t: Tab, p: PageProblem) {
         t.problem = p
-        t.url = p.url
+        // Once the notice goes, only a page that is really there may give the address.
+        if (t.pendingUrl == null) t.address = t.address.settled()
         t.progress = 100
     }
 
@@ -848,12 +871,13 @@ class Browser(
 
         override fun onReceivedTitle(view: WebView, title: String?) {
             t.title = title.orEmpty()
-            t.url?.let { topSites.updateTitle(it, title); history.updateTitle(it, title) }
+            t.address.arrived?.let { topSites.updateTitle(it, title); history.updateTitle(it, title) }
         }
 
         override fun onReceivedIcon(view: WebView, icon: Bitmap) {
-            t.favicon = icon.asImageBitmap()
-            t.pageHost?.let { topSites.saveIcon(it, icon) }
+            val site = t.arrivedSite ?: return
+            t.keepIcon(site, icon.asImageBitmap())
+            topSites.saveIcon(site, icon)
         }
 
         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
@@ -921,10 +945,10 @@ class Browser(
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         intent.`package`?.takeIf { it != context.packageName }?.let(clean::setPackage)
         // An https address with no app named is just a page.
-        if (target != null && clean.`package` == null && NavPolicy.isWeb(target)) { load(t, target); return true }
+        if (target != null && clean.`package` == null && NavPolicy.isWeb(target)) { follow(t, target); return true }
         val launched = target != null && host?.launchExternal(clean) == true
         if (!launched) {
-            if (fallback != null) load(t, fallback) else say("No app on this phone opens that link")
+            if (fallback != null) follow(t, fallback) else say("No app on this phone opens that link")
         }
         return true
     }
@@ -935,7 +959,7 @@ class Browser(
         // A pop-up that only carried a file leaves an empty page behind.
         val owner = if (t.popup && t.url == null) { main.post { close(t) }; true } else visible(t)
         // The address turned out to be a file: the page that was there still is.
-        main.postDelayed({ settle(t) }, 400)
+        settleSoon(t)
         if (!owner || download != null) return
         if (!NavPolicy.isWeb(url)) { say("brwsr can't save this kind of file"); return }
         download = DownloadAsk(
@@ -949,13 +973,22 @@ class Browser(
         )
     }
 
+    /** Back to the page that is there, unless by then the page has set off again. */
+    private fun settleSoon(t: Tab, onceIdle: Boolean = false) {
+        val going = t.navigatingTo
+        main.postDelayed({
+            val busy = onceIdle && (t.webViewOrNull?.progress ?: 100) < 100
+            if (t.navigatingTo == going && !busy) settle(t)
+        }, 400)
+    }
+
     private fun settle(t: Tab) {
         val wv = t.webViewOrNull ?: return
         if (t.problem != null) return
         t.progress = wv.progress
-        if (wv.url == t.url) return
-        t.url = wv.url?.takeIf(NavPolicy::isWeb)
-        if (t.url == null) t.landing = true else applySiteSettings(t, Hosts.hostOf(t.url!!))
+        t.address = t.address.settled()
+        val here = t.arrivedSite
+        if (t.url == null) t.landing = true else if (here != t.pageHost) applySiteSettings(t, here)
     }
 
     fun dismissDownload() { download = null }
@@ -999,8 +1032,8 @@ class Browser(
             // The saved picture is per site, not per page: a site's home page always updates it,
             // any other page only fills it in while it has none. And only the top of the page,
             // never wherever the user scrolled to.
-            val host = t.pageHost
-            if (keep && wv.scrollY < 40 && host != null && (isHomePage(t.url) || !topSites.hasThumb(host))) {
+            val host = t.arrivedSite
+            if (keep && wv.scrollY < 40 && host != null && (isHomePage(t.address.arrived) || !topSites.hasThumb(host))) {
                 topSites.saveThumb(host, bmp)
             }
         }

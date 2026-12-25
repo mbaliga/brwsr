@@ -76,7 +76,7 @@ fun SiteMenu(
             if (onPage) {
                 tab!!
                 Text(
-                    tab.pageHost ?: "",
+                    tab.site ?: "",
                     color = Ink.TextDim, fontSize = 12.sp, fontWeight = FontWeight.Medium,
                     modifier = Modifier.padding(start = 18.dp, top = 6.dp),
                 )

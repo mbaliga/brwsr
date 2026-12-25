@@ -107,7 +107,7 @@ fun BrwsrScreen(browser: Browser, actions: ScreenActions) {
             modifier = webArea,
         )
 
-        val onPage = tab != null && !tab.landing && tab.url != null
+        val onPage = tab != null && !tab.landing && (tab.url != null || tab.opening)
         val problem = if (onPage) tab?.problem else null
         if (problem != null) {
             ProblemPage(problem, onRetry = browser::reload, onContinue = browser::continueWithoutHttps)
@@ -124,7 +124,7 @@ fun BrwsrScreen(browser: Browser, actions: ScreenActions) {
             val open = browser.openPages
             if (open.isNotEmpty()) {
                 // Pages brought back from last time borrow their site's saved picture until opened.
-                val hosts = open.mapNotNull { it.pageHost }
+                val hosts = open.mapNotNull { it.site }
                 LaunchedEffect(hosts) { browser.topSites.ensureImages(hosts) }
                 // Keep the cards live: the page in front, then the others one at a time on the
                 // stage behind it. The denser the wall, the lazier the refresh.
@@ -151,9 +151,9 @@ fun BrwsrScreen(browser: Browser, actions: ScreenActions) {
                 WallView(
                     items = open.map { t ->
                         WallItem(
-                            t.id.toString(), t.title.ifBlank { t.pageHost ?: "New tab" }, t.url?.let(UrlInput::pretty).orEmpty(),
-                            t.thumb ?: t.pageHost?.let { browser.topSites.thumbs[it] },
-                            t.favicon ?: t.pageHost?.let { browser.topSites.icons[it] },
+                            t.id.toString(), t.title.ifBlank { t.site ?: "New tab" }, t.url?.let(UrlInput::pretty).orEmpty(),
+                            t.thumb ?: t.site?.let { browser.topSites.thumbs[it] },
+                            t.favicon ?: t.site?.let { browser.topSites.icons[it] },
                             highlighted = t === tab,
                         )
                     },
@@ -211,7 +211,7 @@ fun BrwsrScreen(browser: Browser, actions: ScreenActions) {
         // The orb.
         val insets = rememberOrbInsets(settings.orbInsetDp)
         if (!expanded && !browser.zappr.active && overlay == Overlay.None && browser.download == null) {
-            val host = tab?.pageHost
+            val host = tab?.site
             Orb(
                 corner = settings.orbCorner,
                 insets = insets,
@@ -300,7 +300,7 @@ fun BrwsrScreen(browser: Browser, actions: ScreenActions) {
                     onAdblock = { browser.setAdblockForSite(it) },
                     onJs = { browser.setJsEnabled(it) },
                     onNakd = { now, always -> collapse(); browser.setNakd(now, always) },
-                    cookiesAllowed = browser.cookiesAllowed(tab?.pageHost),
+                    cookiesAllowed = browser.cookiesAllowed(tab?.site),
                     rejectsCookies = settings.rejectCookies,
                     onCookies = browser::setCookies,
                     onRead = { collapse(); browser.setReading(it) },
@@ -328,7 +328,7 @@ fun BrwsrScreen(browser: Browser, actions: ScreenActions) {
                 onDismiss = { overlay = Overlay.None },
             )
             is Overlay.Customize -> {
-                val host = tab?.pageHost
+                val host = tab?.site
                 if (host == null) overlay = Overlay.None
                 else CustomizeSheet(
                     host = host,

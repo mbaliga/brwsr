@@ -53,6 +53,47 @@ class CoreTest {
         assertEquals(listOf("a.b.com", "b.com", "com"), Hosts.suffixes("a.b.com").toList())
     }
 
+    @Test fun everyAddressTheBrowserOpensNamesItsSite() {
+        for (u in listOf(
+            "https://shop.example.com/x?a=1|2", "https://shop.example.com/?q={id}", "https://shop.example.com/a^b", "https://shop.example.com/a b\"<>`",
+            "https://shop.example.com?x=[1]&y=100%", "https://shop.example.com#a#b", "https://me:pa%7Css@shop.example.com:8443/x",
+            "HTTPS://WWW.Shop.Example.com./", "https:/shop.example.com/x", "https:\\\\shop.example.com\\@other.com/", "https://sh%6Fp.example.com",
+        )) assertEquals(u, "shop.example.com", Hosts.hostOf(u))
+        assertEquals("my_shop.example.com", Hosts.hostOf("https://my_shop.example.com/x"))
+        assertEquals("xn--bcher-kva.example", Hosts.hostOf("https://b\u00fccher.example/x"))
+        assertEquals("[::1]", Hosts.hostOf("http://[::1]:8080/x"))
+        assertEquals("192.168.1.1", Hosts.hostOf("http://192.168.1.1:81/x"))
+        for (u in listOf("", "null", "about:blank", "javascript:alert(1)", "data:text/html,//x.com", "https://", "example.com/x")) {
+            assertEquals(u, null, Hosts.hostOf(u))
+        }
+    }
+
+    @Test fun aPagesOwnJumpShowsItsAddressOnlyOnceItHasArrived() {
+        val here = PageAddress().asking("https://a.com/").arriving("https://a.com/")
+        val jumping = here.leaving(isRedirect = false)
+        assertEquals("https://a.com/", jumping.shown)
+        assertEquals("https://a.com/", jumping.leaving(isRedirect = true).shown)
+        assertEquals("https://b.com/", jumping.arriving("https://b.com/").shown)
+        // Nothing ever answered.
+        assertEquals("https://a.com/", jumping.settled().shown)
+    }
+
+    @Test fun whatTheUserAsksForShowsAtOnce() {
+        assertEquals("https://b.com/", PageAddress().asking("https://b.com/").shown)
+        val asked = PageAddress(arrived = "https://a.com/").asking("https://b.com/")
+        assertEquals("https://b.com/", asked.shown)
+        // Passed on by b.com's server: still the address asked for, until the new page is there.
+        assertEquals("https://b.com/", asked.leaving(isRedirect = true).shown)
+        assertEquals("https://c.com/", asked.leaving(isRedirect = true).arriving("https://c.com/").shown)
+        // The page on the screen set off somewhere of its own accord: its own address comes back.
+        assertEquals("https://a.com/", asked.leaving(isRedirect = false).shown)
+        // It was a file, or was stopped.
+        assertEquals("https://a.com/", asked.settled().shown)
+        assertEquals(null, PageAddress().asking("https://b.com/f.zip").settled().shown)
+        assertTrue(PageAddress.same("https://B.com", "https://b.com/"))
+        assertTrue(!PageAddress.same(null, null))
+    }
+
     @Test fun cornersSnap() {
         assertEquals(Corner.TopLeft, Corner.nearest(10f, 10f, 100f, 200f))
         assertEquals(Corner.BottomRight, Corner.nearest(90f, 190f, 100f, 200f))

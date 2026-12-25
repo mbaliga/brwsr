@@ -1,6 +1,6 @@
 package dev.aarso.brwsr.core
 
-import java.net.URI
+import java.net.IDN
 
 /** Host helpers. Pure JVM so the ad-block engine and its tests never touch android.net. */
 object Hosts {
@@ -10,9 +10,31 @@ object Hosts {
         "co", "com", "net", "org", "gov", "edu", "ac", "or", "ne", "go", "gob", "nic", "mil", "ltd", "plc",
     )
 
-    fun hostOf(url: String): String? = runCatching {
-        URI(url.trim()).host?.lowercase()?.trimEnd('.')?.removePrefix("www.")
-    }.getOrNull()?.takeIf { it.isNotEmpty() }
+    private val ESCAPE = Regex("%([0-7][0-9a-fA-F])")
+
+    /**
+     * The site in an address, read the way the browser reads it. Only the part that names the site
+     * is looked at, so nothing in the path or the query can make it come back empty.
+     */
+    fun hostOf(url: String): String? {
+        val u = url.trim().filterNot { it == '\t' || it == '\n' || it == '\r' }
+        val scheme = u.substringBefore(':', "").lowercase()
+        val web = scheme == "http" || scheme == "https"
+        val rest = when {
+            // Web addresses may be written with one slash, three, or backslashes: all the same site.
+            web -> u.substring(scheme.length + 1).trimStart('/', '\\')
+            NavPolicy.schemeOf(u).isNotEmpty() && u.startsWith("://", scheme.length) -> u.substring(scheme.length + 3)
+            else -> return null
+        }
+        val end = rest.indexOfFirst { it == '/' || it == '?' || it == '#' || (web && it == '\\') }
+        val authority = (if (end < 0) rest else rest.substring(0, end)).substringAfterLast('@')
+        if (authority.startsWith("[")) {
+            return authority.substringBefore(']', "").takeIf { it.length > 1 }?.let { "${it.lowercase()}]" }
+        }
+        val name = authority.substringBefore(':').replace(ESCAPE) { it.groupValues[1].toInt(16).toChar().toString() }
+        val ascii = if (name.all { it.code < 128 }) name else runCatching { IDN.toASCII(name, IDN.ALLOW_UNASSIGNED) }.getOrDefault(name)
+        return ascii.lowercase().trimEnd('.').removePrefix("www.").takeIf { it.isNotEmpty() }
+    }
 
     /** Approximate registrable domain ("eTLD+1"): `a.b.example.co.uk` → `example.co.uk`. */
     fun registrable(host: String): String {
