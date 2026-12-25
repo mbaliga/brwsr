@@ -11,6 +11,8 @@ import dev.aarso.brwsr.core.Hosts
  *    compiled once, indexed by their rarest literal token, so a request only tests the
  *    handful of rules that could possibly match it
  *  - `@@` exceptions, `$third-party`, `$~third-party`, `$domain=a.com|~b.com`
+ *  - kinds of request (`$script`, `$~image`, …), as far as [RequestKind] can tell them apart: a
+ *    blocking rule needs to be sure of the kind, an exception applies if it could be the kind
  *  - cosmetic `##selector` (generic) and `a.com,b.com##selector` (site-specific)
  *
  * Rules we cannot honour faithfully (scriptlets, `$redirect`, `$csp`, `$removeparam`,
@@ -33,17 +35,17 @@ class FilterEngine private constructor(
 ) {
     val networkRuleCount: Int get() = blockedDomains.size + blockIndex.values.sumOf { it.size } + blockUntokened.size
 
-    /** Should a sub-resource request to [url] made by a page on [pageHost] be refused? */
-    fun shouldBlock(url: String, pageHost: String?): Boolean {
+    /** Should a sub-resource request to [url] made by a page on [pageHost] be refused? [kind] is from [RequestKind]. */
+    fun shouldBlock(url: String, pageHost: String?, kind: Int = RequestKind.ANY): Boolean {
         val lower = url.lowercase()
         val host = hostOf(lower) ?: return false
         val thirdParty = Hosts.isThirdParty(host, pageHost)
 
         for (h in Hosts.suffixes(host)) if (h in allowedDomains) return false
         var blocked = Hosts.suffixes(host).any { it in blockedDomains }
-        if (!blocked) blocked = matchAny(lower, host, pageHost, thirdParty, blockIndex, blockUntokened)
+        if (!blocked) blocked = matchAny(lower, host, pageHost, thirdParty, kind, blockIndex, blockUntokened)
         if (!blocked) return false
-        return !matchAny(lower, host, pageHost, thirdParty, allowIndex, allowUntokened)
+        return !matchAny(lower, host, pageHost, thirdParty, kind, allowIndex, allowUntokened)
     }
 
     /** Domain-only check (used for top-level navigations a page tries without a user gesture). */
@@ -84,14 +86,15 @@ class FilterEngine private constructor(
         host: String,
         pageHost: String?,
         thirdParty: Boolean,
+        kind: Int,
         index: Map<String, List<NetRule>>,
         untokened: List<NetRule>,
     ): Boolean {
         for (token in tokens(url)) {
             val rules = index[token] ?: continue
-            for (r in rules) if (r.matches(url, host, pageHost, thirdParty)) return true
+            for (r in rules) if (r.matches(url, pageHost, thirdParty, kind)) return true
         }
-        for (r in untokened) if (r.matches(url, host, pageHost, thirdParty)) return true
+        for (r in untokened) if (r.matches(url, pageHost, thirdParty, kind)) return true
         return false
     }
 
@@ -100,8 +103,13 @@ class FilterEngine private constructor(
         private val thirdParty: Boolean?,
         private val includeDomains: Set<String>,
         private val excludeDomains: Set<String>,
+        private val kinds: Int,
+        private val allow: Boolean,
     ) {
-        fun matches(url: String, host: String, pageHost: String?, isThirdParty: Boolean): Boolean {
+        fun matches(url: String, pageHost: String?, isThirdParty: Boolean, kind: Int): Boolean {
+            // Not sure of the kind: let the request through rather than break something the rule never meant.
+            val fits = if (allow) kind and kinds != 0 else kind and kinds.inv() == 0
+            if (!fits) return false
             if (thirdParty != null && thirdParty != isThirdParty) return false
             if (includeDomains.isNotEmpty() || excludeDomains.isNotEmpty()) {
                 val ph = pageHost ?: return false
@@ -216,15 +224,19 @@ class FilterEngine private constructor(
             var thirdParty: Boolean? = null
             val include = HashSet<String>()
             val exclude = HashSet<String>()
+            var kinds = RequestKind.ANY
             val dollar = optionsStart(line)
             if (dollar >= 0) {
                 val options = line.substring(dollar + 1).split(',')
                 line = line.substring(0, dollar)
                 var typed = false
-                var nonPageType = false
+                var wanted = 0
+                var unwanted = 0
+                var inline = false
                 for (raw in options) {
                     val opt = raw.trim().lowercase()
                     val name = opt.removePrefix("~").substringBefore('=')
+                    val kind = RequestKind.named(name)
                     when {
                         opt == "third-party" || opt == "3p" -> thirdParty = true
                         opt == "~third-party" || opt == "first-party" || opt == "1p" -> thirdParty = false
@@ -232,12 +244,18 @@ class FilterEngine private constructor(
                             if (it.startsWith('~')) exclude += it.substring(1) else if (it.isNotEmpty()) include += it
                         }
                         name in UNSUPPORTED -> { skipped++; return }
-                        name in PAGE_TYPES -> typed = true
-                        name in RESOURCE_TYPES -> { typed = true; nonPageType = true }
+                        kind != null -> if (opt.startsWith('~')) unwanted = unwanted or kind else wanted = wanted or kind
+                        // "Not the page itself" leaves every request the page makes.
+                        name in PAGE_TYPES -> if (!opt.startsWith('~')) typed = true
+                        name in INLINE_TYPES -> inline = true
                         name in IGNORED -> Unit
                         else -> { skipped++; return }
                     }
                 }
+                val nonPageType = wanted != 0 || unwanted != 0
+                kinds = (if (wanted != 0) wanted else RequestKind.ANY) and unwanted.inv()
+                // Inline-only rules describe code inside the page, which never makes a request.
+                if (inline && !nonPageType || kinds == 0) { skipped++; return }
                 // Popup-/document-only rules describe navigations, not sub-resources.
                 if (typed && !nonPageType && !allow) { skipped++; return }
                 if (allow && typed && !nonPageType) {
@@ -249,12 +267,12 @@ class FilterEngine private constructor(
             if (line.isEmpty() || line == "*" || line == "|" || line == "||") { skipped++; return }
 
             val plainDomain = domainOnly(line)
-            if (plainDomain != null && thirdParty == null && include.isEmpty() && exclude.isEmpty()) {
+            if (plainDomain != null && kinds == RequestKind.ANY && thirdParty == null && include.isEmpty() && exclude.isEmpty()) {
                 if (allow) allowedDomains += plainDomain else blockedDomains += plainDomain
                 return
             }
             val regex = toRegex(line) ?: run { skipped++; return }
-            val rule = NetRule(regex, thirdParty, include, exclude)
+            val rule = NetRule(regex, thirdParty, include, exclude, kinds, allow)
             val tokens = literalTokens(line)
             tokens.forEach { tokenFrequency[it] = (tokenFrequency[it] ?: 0) + 1 }
             pending += Pending(rule, tokens, allow)
@@ -288,13 +306,8 @@ class FilterEngine private constructor(
             "urlskip", "cookie", "stealth", "app", "network", "content", "extension", "jsinject", "hls", "ipaddress",
         )
         private val PAGE_TYPES = setOf("document", "doc", "popup", "popunder", "all")
-        private val RESOURCE_TYPES = setOf(
-            "script", "image", "stylesheet", "css", "xmlhttprequest", "xhr", "subdocument", "frame", "media",
-            "font", "object", "other", "ping", "websocket", "webrtc", "beacon", "object-subrequest",
-        )
-        private val IGNORED = setOf("important", "match-case", "strict1p", "strict3p", "inline-script", "inline-font")
-
-        fun empty(): FilterEngine = Builder().build()
+        private val INLINE_TYPES = setOf("inline-script", "inline-font")
+        private val IGNORED = setOf("important", "match-case", "strict1p", "strict3p")
 
         private fun domainOnly(pattern: String): String? =
             DOMAIN_ONLY.matchEntire(pattern)?.groupValues?.get(1)?.lowercase()?.takeIf { it.contains('.') }

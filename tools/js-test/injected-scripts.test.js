@@ -1,6 +1,7 @@
-// Exercises the injected page scripts (page.js, zappr.js, desktop.js) in headless Chromium:
-// zaps, text zaps on late content, site CSS, GPC, the cosmetic survey, Nakd, Zappr tap/parent/
-// zap/search, and the desktop viewport rewrite.
+// Exercises the injected page scripts (page.js, zappr.js, reader.js, desktop.js) in headless
+// Chromium: zaps, text zaps on late content, site CSS, GPC, the cosmetic survey, Nakd, Zappr tap/parent/
+// zap/search, read mode, refusing cookie banners, pages with a strict content policy, what a hostile
+// page can learn, and the desktop viewport rewrite.
 //
 //   cd tools/js-test && npm install && node injected-scripts.test.js
 
@@ -25,9 +26,13 @@ const check = (name, cond) => { cond ? ok++ : bad++; console.log((cond ? 'PASS '
   const zmsgs = [];
   await page.exposeFunction('__zappr', (t, j) => zmsgs.push([t, JSON.parse(j)]));
   await page.addInitScript(() => { window.BrwsrBridge = { survey: (t, j) => window.__survey(t, j), zappr: (t, j) => window.__zappr(t, j) }; });
-  const cfg = { sites: { 'example.test': { zaps: ['.ad-box'], textZaps: [{ t: 'sponsored', u: 1 }], css: '.card{border:3px solid rgb(1,2,3)}' } }, cosmetic: true, lowly: '[data-x]{display:none!important}\n', globalCss: '', gpc: true };
+  const rule = { zaps: ['.ad-box'], textZaps: [{ t: 'sponsored', u: 1 }], css: '.card{border:3px solid rgb(1,2,3)}' };
+  const cfg = { cosmetic: true, lowly: '[data-x]{display:none!important}\n', globalCss: '', gpc: true };
   const pageJs = fs.readFileSync(J + 'page.js', 'utf8').replace('__CFG__', JSON.stringify(cfg)).replace('__TOKEN__', 'tok');
+  // Same text as Scripts.siteRule(): the site's own rule, whichever script happens to run first.
+  const siteJs = r => `(function(){var r=${JSON.stringify(r)};if(window.__brwsr&&window.__brwsr.setRule)window.__brwsr.setRule(r);else Object.defineProperty(window,'__brwsrRule',{value:r,configurable:true,enumerable:false});})();`;
   await page.addInitScript(pageJs);
+  await page.addInitScript(siteJs(rule));
   await page.route('http://example.test/', r => r.fulfill({ body: html, contentType: 'text/html' }));
   await page.goto('http://example.test/');
   await page.waitForTimeout(300);
@@ -45,8 +50,8 @@ const check = (name, cond) => { cond ? ok++ : bad++; console.log((cond ? 'PASS '
   await page.evaluate(() => window.__brwsr.addCss('.c1{display:none!important}'));
   check('addCss works', await page.$eval('.c1', e => getComputedStyle(e).display) === 'none');
   // live re-apply with nakd
-  const cfg2 = JSON.parse(JSON.stringify(cfg)); cfg2.sites['example.test'].nakd = true;
-  await page.evaluate(fs.readFileSync(J + 'page.js', 'utf8').replace('__CFG__', JSON.stringify(cfg2)).replace('__TOKEN__', 'tok'));
+  await page.evaluate(pageJs);
+  await page.evaluate(siteJs({ ...rule, nakd: true }));
   await page.waitForTimeout(100);
   check('nakd strips author styles', await page.evaluate(() => document.querySelectorAll('style:not([data-brwsr]),link[rel=stylesheet]').length === 0 && !document.querySelector('p[style]')));
   check('nakd keeps brwsr styles (zaps still hidden)', await page.$eval('.ad-box', e => getComputedStyle(e).display) === 'none');
@@ -84,6 +89,70 @@ const check = (name, cond) => { cond ? ok++ : bad++; console.log((cond ? 'PASS '
   await p2.route('http://d.test/', r => r.fulfill({ body: '<meta name=viewport content="width=device-width"><p>x', contentType: 'text/html' }));
   await p2.goto('http://d.test/'); await p2.waitForTimeout(100);
   check('desktop rewrites viewport', await p2.$eval('meta[name=viewport]', m => m.content) === 'width=1280');
+  const open = async (url, body, headers = {}, scripts = [pageJs]) => {
+    const p = await ctx.newPage();
+    await p.addInitScript(() => { window.BrwsrBridge = { survey: () => {}, zappr: () => {} }; });
+    for (const s of scripts) await p.addInitScript(s);
+    await p.route(url, r => r.fulfill({ body, contentType: 'text/html', headers }));
+    await p.goto(url); await p.waitForTimeout(250);
+    return p;
+  };
+
+  // per-site look: colours and case, with the site script running first
+  const p3 = await open('http://look.test/', '<div class=w style="background-color:rgb(9,9,9)"><p>Some Text</p><a href=#>Link</a></div>', {},
+    [siteJs({ bg: '#112233', fg: '#ddeeff', link: '#ff8800', textCase: 'uppercase' }), pageJs]);
+  check('look: page colour', await p3.$eval('body', e => getComputedStyle(e).backgroundColor) === 'rgb(17, 34, 51)');
+  check('look: wrappers let it through', await p3.$eval('.w', e => getComputedStyle(e).backgroundColor) === 'rgba(0, 0, 0, 0)');
+  check('look: text and link colours', await p3.$eval('p', e => getComputedStyle(e).color) === 'rgb(221, 238, 255)' && await p3.$eval('a', e => getComputedStyle(e).color) === 'rgb(255, 136, 0)');
+  check('look: case', await p3.$eval('p', e => getComputedStyle(e).textTransform) === 'uppercase');
+
+  // a strict content policy blocks inline <style>; zaps must hold anyway
+  const p4 = await open('http://csp.test/', '<div class="ad-box">ad</div><p>text</p>', { 'content-security-policy': "default-src 'self'; style-src 'self'" }, [pageJs, siteJs(rule)]);
+  check('strict content policy: zap still hides', await p4.$eval('.ad-box', e => getComputedStyle(e).display) === 'none');
+  await p4.evaluate(() => window.__brwsr.addCss('p{display:none!important}'));
+  check('strict content policy: pushed css applies', await p4.$eval('p', e => getComputedStyle(e).display) === 'none');
+
+  // a hostile page: it may not swap our entry point, catch the token, or see another site's rule
+  const p5 = await open('http://evil.test/', `<script>
+    window.stolen = [];
+    window.BrwsrBridge = { survey: t => stolen.push(t), zappr: t => stolen.push(t) };
+    try { window.__brwsr = { apply: c => stolen.push(c) }; } catch (e) {}
+    try { window.__brwsr.apply = c => stolen.push(c); } catch (e) {}
+    Object.defineProperty(Object.prototype, 'example.test', { get() { stolen.push(this); return undefined; } });
+  </script><div id="a" class="b">x</div>`);
+  await p5.evaluate(pageJs); await p5.waitForTimeout(200);
+  check('hostile page catches no token and no settings', await p5.evaluate(() => stolen.length === 0));
+
+  // cookie banners: press the refusal, never the accept, and thaw the page
+  const banner = `<style>body{overflow:hidden}</style><div id="onetrust-banner-sdk" style="display:none">
+    <button id="onetrust-accept-btn-handler" onclick="window.said='yes'">Accept</button>
+    <button id="onetrust-reject-all-handler" onclick="window.said='no'">Reject</button></div><p>x</p>`;
+  const p6 = await open('http://banner.test/', banner); await p6.waitForTimeout(700);
+  check('cookie banner is refused', await p6.evaluate(() => window.said) === 'no');
+  check('page scrolls again', await p6.$eval('body', e => getComputedStyle(e).overflowY) === 'auto');
+  const p7 = await open('http://banner2.test/', banner, {}, [pageJs, siteJs({ adblockOff: true })]); await p7.waitForTimeout(500);
+  check('left alone where blocking is off', await p7.evaluate(() => window.said === undefined));
+  const p8 = await open('http://banner3.test/', '<div class="cookie-banner"><button onclick="window.said=1">OK, accept all</button></div>'); await p8.waitForTimeout(500);
+  check('an accept-only banner is never pressed', await p8.evaluate(() => window.said === undefined));
+
+  // read mode
+  const readerJs = fs.readFileSync(J + 'reader.js', 'utf8');
+  const para = 'The committee met on Tuesday, and after a long debate it agreed, by a narrow vote, to publish the report in full. ';
+  const p9 = await open('http://read.test/', `<title>Site | Story</title><nav><a href=/a>Home</a> <a href=/b>World</a></nav>
+    <main><h1>The report</h1><div class="body"><p>${para.repeat(2)}</p><p>${para}<a href="/more" onclick="x()">Read more</a><script>var x=1</script></p>
+    <div class="ad-slot">Buy now</div><p onclick="evil()" style="color:red">${para.repeat(2)}</p><a href="javascript:evil()">bad</a></div></main>
+    <aside><p>${para.repeat(3)}</p></aside><footer>Footer words</footer>`, { 'content-security-policy': "style-src 'none'" });
+  check('read mode opens on an article', await p9.evaluate(readerJs) === 'on');
+  const art = await p9.evaluate(() => { const r = document.querySelector('[data-brwsr-reader]').shadowRoot; return { text: r.textContent, html: r.innerHTML, title: r.querySelector('h1').textContent, size: getComputedStyle(r.querySelector('h1')).fontSize, link: r.querySelector('a').href }; });
+  check('read mode keeps the prose and the title', art.title === 'The report' && (art.text.match(/committee/g) || []).length === 5);
+  check('read mode drops ads, menus and footers', !/Buy now|World|Footer words/.test(art.text));
+  check('read mode carries no scripts, handlers or script links', !/onclick|<script|javascript:|style=/.test(art.html) && art.link === 'http://read.test/more');
+  check('read mode is styled under a strict policy', art.size === '28px');
+  check('read mode closes cleanly', await p9.evaluate(() => { __brwsrReader.close(); return !document.querySelector('[data-brwsr-reader]') && document.documentElement.style.overflow === ''; }));
+  check('read mode reopens', await p9.evaluate(readerJs) === 'on');
+  const p10 = await open('http://noread.test/', '<h1>Search</h1><input><ul><li><a href=#>one</a></li><li><a href=#>two</a></li></ul>');
+  check('read mode declines a page with no article', await p10.evaluate(readerJs) === 'none' && await p10.evaluate(() => !document.querySelector('[data-brwsr-reader]')));
+
   console.log(`\n${ok} passed, ${bad} failed`);
   await b.close();
   process.exit(bad ? 1 : 0);

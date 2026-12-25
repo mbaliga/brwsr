@@ -18,8 +18,8 @@ import java.net.URL
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Owns the live [FilterEngine]. Starts with the bundled floor list so blocking works on the
- * very first page, then compiles whatever lists are cached, then refreshes stale lists in the
+ * Owns the live [FilterEngine]. The built-in list is in force from the moment this is made, before
+ * any page can open. It then compiles whatever lists are cached, then refreshes stale lists in the
  * background (every [MAX_AGE_MS]) and swaps the new engine in atomically.
  */
 class FilterLists(
@@ -27,14 +27,13 @@ class FilterLists(
     private val settings: Settings,
     private val scope: CoroutineScope,
 ) {
-    @Volatile
-    var engine: FilterEngine = FilterEngine.empty()
-        private set
+    private val live = LiveEngine { context.assets.open("filters/builtin.txt").bufferedReader() }
+    val engine: FilterEngine get() = live.engine
 
     /** Bumped on every swap so injected cosmetic CSS can be rebuilt. */
     var generation by mutableIntStateOf(0)
         private set
-    var ruleCount by mutableIntStateOf(0)
+    var ruleCount by mutableIntStateOf(live.engine.networkRuleCount)
         private set
     var updating by mutableStateOf(false)
         private set
@@ -76,17 +75,8 @@ class FilterLists(
     /** Recompile from the bundled list + cached copies of the enabled lists. */
     suspend fun compile() {
         val enabled = settings.enabledLists
-        val built = withContext(Dispatchers.Default) {
-            val b = FilterEngine.Builder()
-            runCatching { context.assets.open("filters/builtin.txt").bufferedReader().useLines { it.forEach(b::addLine) } }
-            for (spec in FilterListCatalog.all) {
-                if (spec.id !in enabled) continue
-                val f = File(dir, "${spec.id}.txt")
-                if (f.exists()) runCatching { f.bufferedReader().useLines { it.forEach(b::addLine) } }
-            }
-            b.build()
-        }
-        engine = built
+        val cached = FilterListCatalog.all.filter { it.id in enabled }.map { File(dir, "${it.id}.txt") }
+        val built = withContext(Dispatchers.Default) { live.compile(cached) }
         ruleCount = built.networkRuleCount
         generation++
     }

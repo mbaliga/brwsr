@@ -1,9 +1,12 @@
 package dev.aarso.brwsr
 
+import android.Manifest
 import android.app.SearchManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
@@ -11,8 +14,11 @@ import android.webkit.CookieManager
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebStorage
+import android.webkit.WebViewDatabase
 import android.widget.FrameLayout
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -39,16 +45,30 @@ class MainActivity : ComponentActivity(), BrowserHost {
         fileCallback = null
     }
 
+    private var afterStorage: (() -> Unit)? = null
+    private val storage = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) afterStorage?.invoke()
+        else Toast.makeText(this, "Allow storage to save downloads", Toast.LENGTH_SHORT).show()
+        afterStorage = null
+    }
+
+    /** Back closes full-screen video before it means anything else. Added on entry, so it goes first. */
+    private val videoBack = object : OnBackPressedCallback(true) {
+        override fun handleOnBackPressed() = exitVideoFullscreen()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (CrashRecovery.maybeShowRecovery(this, appLabel = "brwsr")) return
         enableEdgeToEdge()
         val app = application as BrwsrApp
-        val b = Browser(this, app.settings, app.rules, app.topSites, app.filters, lifecycleScope)
+        val b = Browser(this, app.settings, app.rules, app.topSites, app.history, app.filters, lifecycleScope)
         b.host = this
         browser = b
         b.restore(app.settings.restoreUrls.lines().filter { it.isNotBlank() })
-        handleIntent(intent)
+        // The link that started us was opened then; coming back from recents must not open it again.
+        val replayed = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (!replayed) handleIntent(intent)
 
         setContent {
             BrwsrTheme {
@@ -73,12 +93,9 @@ class MainActivity : ComponentActivity(), BrowserHost {
     private fun handleIntent(intent: Intent?) {
         val b = browser ?: return
         when (intent?.action) {
-            Intent.ACTION_VIEW -> intent.dataString?.let { b.newTab(it) }
-            Intent.ACTION_WEB_SEARCH -> intent.getStringExtra(SearchManager.QUERY)?.let { q -> b.newTab(); b.submit(q) }
-            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)?.let { t ->
-                b.newTab()
-                b.submit(Regex("https?://\\S+").find(t)?.value ?: t)
-            }
+            Intent.ACTION_VIEW -> intent.dataString?.let(b::openFromOutside)
+            Intent.ACTION_WEB_SEARCH -> intent.getStringExtra(SearchManager.QUERY)?.let(b::openFromOutside)
+            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)?.let(b::openFromOutside)
         }
     }
 
@@ -86,13 +103,14 @@ class MainActivity : ComponentActivity(), BrowserHost {
         super.onPause()
         val b = browser ?: return
         (application as BrwsrApp).settings.restoreUrls = b.openUrls().joinToString("\n")
-        b.current?.webView?.onPause()
-        CookieManager.getInstance().flush()
+        b.pause()
+        // Asking for the cookie store starts WebView, so only when a page has already done so.
+        if (b.tabs.any { it.webViewOrNull != null }) CookieManager.getInstance().flush()
     }
 
     override fun onResume() {
         super.onResume()
-        browser?.current?.webView?.onResume()
+        browser?.resume()
     }
 
     override fun onDestroy() {
@@ -119,20 +137,25 @@ class MainActivity : ComponentActivity(), BrowserHost {
             view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
         )
         applyImmersive(true)
+        onBackPressedDispatcher.addCallback(this, videoBack)
     }
 
     override fun exitVideoFullscreen() {
         val v = videoView ?: return
         (window.decorView as ViewGroup).removeView(v)
         videoView = null
+        videoBack.remove()
         videoExit?.invoke()
         videoExit = null
         applyImmersive((application as BrwsrApp).settings.immersive)
     }
 
-    @Deprecated("Back is handled in Compose; this only closes fullscreen video first.")
-    override fun onBackPressed() {
-        if (videoView != null) exitVideoFullscreen() else @Suppress("DEPRECATION") super.onBackPressed()
+    override fun withDownloadAccess(run: () -> Unit) {
+        val needed = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+            checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+        if (!needed) { run(); return }
+        afterStorage = run
+        storage.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
     }
 
     // ---- helpers -----------------------------------------------------------------------
@@ -156,7 +179,9 @@ class MainActivity : ComponentActivity(), BrowserHost {
         val b = browser ?: return
         CookieManager.getInstance().removeAllCookies(null)
         WebStorage.getInstance().deleteAllData()
-        b.tabs.forEach { it.webView.clearCache(true); it.webView.clearHistory() }
+        WebViewDatabase.getInstance(this).clearHttpAuthUsernamePassword()
+        b.forgetPages()
         (application as BrwsrApp).topSites.clearAll()
+        (application as BrwsrApp).history.clear()
     }
 }

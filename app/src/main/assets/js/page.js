@@ -1,11 +1,15 @@
 // brwsr page script — runs at document start in every frame (and is re-run live when the
 // user changes a rule). Idempotent: a second run just re-applies the new config.
-// The CFG and TOKEN placeholders below are filled in natively (rules JSON; bridge secret).
+// The CFG and TOKEN placeholders below are filled in natively (page-independent switches; bridge
+// secret). CFG never names a site: this script runs inside every page, and a page must not be able
+// to learn which other sites have rules. A site's own rule arrives separately, on that site only.
 (function () {
   'use strict';
   var CFG = __CFG__;
   var TOKEN = '__TOKEN__';
   if (window.__brwsr && window.__brwsr.apply) { window.__brwsr.apply(CFG); return; }
+  // Taken before any page script runs, so a page that swaps the global can't catch the token.
+  var bridge = window.BrwsrBridge;
 
   var host = (location.hostname || '').toLowerCase().replace(/^www\./, '');
   var top = window.top === window;
@@ -16,17 +20,11 @@
   var pendingKeys = [];
   var surveyTimer = 0;
 
-  function siteRule() {
-    var s = cfg.sites || {};
-    var h = host;
-    while (h) {
-      if (s[h]) return s[h];
-      var i = h.indexOf('.');
-      if (i < 0) break;
-      h = h.slice(i + 1);
-    }
-    return {};
-  }
+  var EMPTY = Object.create(null);
+  var rule0 = EMPTY;
+  // The site script may run before or after this one; if it came first, it left its rule here.
+  if (window.__brwsrRule) { rule0 = window.__brwsrRule; try { delete window.__brwsrRule; } catch (_) {} }
+  function siteRule() { return rule0 || EMPTY; }
 
   function hide(sel) { return sel + '{display:none!important}\n'; }
 
@@ -41,6 +39,15 @@
     }
     if (rule.hideImages) out += 'img,picture,video,[style*="background-image"]{visibility:hidden!important}\n';
     if (rule.font) out += '*:not(code):not(pre):not(kbd):not(samp):not([class*="icon"]):not(i){font-family:' + rule.font + '!important}\n';
+    if (rule.textCase) out += 'body *:not(code):not(pre):not(kbd):not(input):not(textarea):not(i):not([class*="icon"]){text-transform:' + rule.textCase + '!important}\n';
+    if (rule.bg) {
+      out += 'html,body{background:' + rule.bg + '!important}\n' +
+        'body :is(div,section,main,article,aside,header,footer,ul,ol,li,dl,dt,dd,table,tbody,thead,tr,td,th,form,fieldset,p,h1,h2,h3,h4,h5,h6,blockquote,figure){background-color:transparent!important}\n' +
+        // Things that open over the page stay solid, or their text would mix with what is under them.
+        'body :is(nav,dialog,[role="dialog"],[role="menu"],[role="listbox"],select,option,input,textarea){background-color:' + rule.bg + '!important}\n';
+    }
+    if (rule.fg) out += 'body,body *:not(a):not(a *):not(svg):not(svg *){color:' + rule.fg + '!important}\n';
+    if (rule.link) out += 'a,a *:not(svg):not(svg *){color:' + rule.link + '!important}\n';
     if (rule.unstick) out += 'html,body{overflow:auto!important;position:static!important}\n';
     if (cfg.globalCss) out += cfg.globalCss + '\n';
     if (rule.css) out += rule.css + '\n';
@@ -62,6 +69,24 @@
     var parent = document.head || r;
     if (styleEl.parentNode !== parent) parent.appendChild(styleEl);
     if (extraEl.parentNode !== parent) parent.appendChild(extraEl);
+  }
+
+  // A page whose content policy forbids inline styles leaves our <style> without a sheet. The same
+  // text then goes in as a constructed sheet, which that policy does not cover.
+  var sheets = [null, null];
+  function put(el, slot, css) {
+    el.textContent = css;
+    if (el.sheet || !el.isConnected || !css) {
+      if (sheets[slot]) sheets[slot].replaceSync('');
+      return;
+    }
+    try {
+      if (!sheets[slot]) sheets[slot] = new CSSStyleSheet();
+      sheets[slot].replaceSync(css);
+      if (document.adoptedStyleSheets.indexOf(sheets[slot]) < 0) {
+        document.adoptedStyleSheets = document.adoptedStyleSheets.concat(sheets[slot]);
+      }
+    } catch (_) {}
   }
 
   // ---- text zaps: "hide anything that says X" -------------------------------------------
@@ -105,7 +130,7 @@
       if (e.tagName === 'LINK' || e.tagName === 'STYLE') e.remove();
       else if (!e.hasAttribute('data-brwsr-zapped') && !e.hasAttribute('data-brwsr-ui')) e.removeAttribute('style');
     }
-    try { document.adoptedStyleSheets = []; } catch (_) {}
+    try { document.adoptedStyleSheets = document.adoptedStyleSheets.filter(function (x) { return sheets.indexOf(x) >= 0; }); } catch (_) {}
   }
   function nakd(on) {
     if (!on) { if (nakdObserver) { nakdObserver.disconnect(); nakdObserver = null; } return; }
@@ -128,7 +153,7 @@
 
   // ---- generic cosmetic survey: report the page's classes/ids, receive matching rules ----
   function collect(scope) {
-    if (!top || !cfg.cosmetic || siteRule().adblockOff || !window.BrwsrBridge) return;
+    if (!top || !cfg.cosmetic || siteRule().adblockOff || !bridge) return;
     var nodes = (scope || document).querySelectorAll('[id],[class]');
     for (var i = 0; i < nodes.length && i < 4000; i++) {
       var e = nodes[i];
@@ -142,7 +167,48 @@
     surveyTimer = 0;
     if (!pendingKeys.length) return;
     var keys = pendingKeys; pendingKeys = [];
-    try { window.BrwsrBridge.survey(TOKEN, JSON.stringify(keys)); } catch (_) {}
+    try { bridge.survey(TOKEN, JSON.stringify(keys)); } catch (_) {}
+  }
+
+  // ---- cookie banners: say no ---------------------------------------------------------------
+  // Hiding a banner answers nothing and can leave the page locked behind it. Where the banner is
+  // one of the common ones, press its own "reject" button. Only ever a refusal: nothing here
+  // matches an accept, a settings page, or a button found by its words.
+  var REFUSE = [
+    '#onetrust-reject-all-handler', '.ot-pc-refuse-all-handler',
+    '#CybotCookiebotDialogBodyButtonDecline', '#CybotCookiebotDialogBodyLevelButtonLevelOptinDeclineAll',
+    '#didomi-notice-disagree-button', '.didomi-continue-without-agreeing',
+    '.fc-cta-do-not-consent', '#truste-consent-required',
+    '.cky-btn-reject', '.cmplz-btn.cmplz-deny', '.osano-cm-denyAll', '.iubenda-cs-reject-btn',
+    '.klaro .cm-btn-decline', '#tarteaucitronAllDenied2', '.cc-window .cc-deny',
+    '#axeptio_btn_dismiss', '.t-declineButton', '.moove-gdpr-infobar-reject-btn',
+    '#cookiescript_reject', '#shopify-pc__banner__btn-decline', '.sp_choice_type_13',
+  ];
+  // Banners that keep their button in a shadow root: [host, button inside].
+  var REFUSE_SHADOW = [['#usercentrics-root', '[data-testid="uc-deny-all-button"]'], ['#usercentrics-cmp-ui', '#deny']];
+  var refused = false, refuseTries = 0;
+  function refuseCookies() {
+    if (refused || !cfg.cosmetic || siteRule().adblockOff || refuseTries > 60) return;
+    refuseTries++;
+    var b = null, i;
+    for (i = 0; i < REFUSE.length && !b; i++) b = document.querySelector(REFUSE[i]);
+    for (i = 0; i < REFUSE_SHADOW.length && !b; i++) {
+      var h = document.querySelector(REFUSE_SHADOW[i][0]);
+      if (h && h.shadowRoot) b = h.shadowRoot.querySelector(REFUSE_SHADOW[i][1]);
+    }
+    if (!b) return;
+    refused = true;
+    // The banner's own script may still be attaching its handler.
+    setTimeout(function () {
+      try { b.click(); } catch (_) {}
+      setTimeout(unlockScroll, 400);
+    }, 150);
+  }
+  // Some banners freeze the page and count on their own close button to thaw it.
+  function unlockScroll() {
+    [document.documentElement, document.body].forEach(function (e) {
+      if (e && getComputedStyle(e).overflowY === 'hidden') e.style.setProperty('overflow-y', 'auto', 'important');
+    });
   }
 
   var mutTimer = 0, mutScopes = [];
@@ -164,6 +230,7 @@
         applyTextZaps(rule, s);
         if (rule.unstick) unstick(s);
       }
+      refuseCookies();
     }, 120);
   }
 
@@ -171,7 +238,7 @@
     cfg = next || cfg;
     var rule = siteRule();
     ensureStyle();
-    if (styleEl) styleEl.textContent = buildCss(rule);
+    if (styleEl) put(styleEl, 0, buildCss(rule));
     nakd(!!rule.nakd);
     if (rule.nakd) { var b = document.querySelector('style[data-brwsr="3"]'); if (!b) { b = document.createElement('style'); b.setAttribute('data-brwsr', '3'); (document.head || root()).appendChild(b); } b.textContent = NAKD_BASE; }
     if (document.body) {
@@ -186,19 +253,24 @@
   function boot() {
     apply();
     collect();
+    refuseCookies();
     if (!surveyObserver) {
       surveyObserver = new MutationObserver(onMutations);
       surveyObserver.observe(root(), { childList: true, subtree: true });
     }
   }
 
-  window.__brwsr = {
-    apply: apply,
-    // Native pushes cosmetic CSS (site-specific + surveyed generics) for this page.
-    addCss: function (css) { extraCss += css; ensureStyle(); if (extraEl) extraEl.textContent = extraCss; },
-    host: function () { return host; },
-  };
-  Object.defineProperty(window, '__brwsr', { enumerable: false });
+  Object.defineProperty(window, '__brwsr', {
+    enumerable: false, writable: false, configurable: false,
+    value: Object.freeze({
+      apply: apply,
+      // This site's own rule, from the script that only runs on this site.
+      setRule: function (r) { rule0 = r || EMPTY; apply(); },
+      // Native pushes cosmetic CSS (site-specific + surveyed generics) for this page.
+      addCss: function (css) { extraCss += css; ensureStyle(); if (extraEl) put(extraEl, 1, extraCss); },
+      host: function () { return host; },
+    }),
+  });
 
   apply();
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });

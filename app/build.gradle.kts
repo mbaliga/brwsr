@@ -21,8 +21,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // No release keystore in this repo yet: sign with the debug key so the release
-            // APK is installable for testing. Replace before any store upload.
+            // The debug key here only makes a local release build installable for testing. The key
+            // for Play is applied after the build by .github/workflows/signed-release.yml, which
+            // refuses to hand out a file still signed with this one.
             signingConfig = signingConfigs.getByName("debug")
         }
     }

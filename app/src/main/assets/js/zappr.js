@@ -5,6 +5,7 @@
   'use strict';
   if (window.__brwsrZappr) { window.__brwsrZappr.start(); return; }
   var TOKEN = '__TOKEN__';
+  var bridge = window.BrwsrBridge;
   var Z = 2147483646;
   var on = false, cur = null, downStack = [], startX = 0, startY = 0, moved = false, hoverEl = null;
   var layer, box, label, marks = [], search = null;
@@ -93,7 +94,7 @@
     return s;
   }
 
-  function post(o) { try { window.BrwsrBridge.zappr(TOKEN, JSON.stringify(o)); } catch (_) {} }
+  function post(o) { try { bridge.zappr(TOKEN, JSON.stringify(o)); } catch (_) {} }
   function report() {
     if (!cur) { post({ type: 'none' }); return; }
     var sim = similar(cur);

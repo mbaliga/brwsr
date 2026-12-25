@@ -70,6 +70,71 @@ class FilterEngineTest {
         assertTrue(e.siteSelectorsFor("example.com").isEmpty())
     }
 
+    private val picture = RequestKind.of("image/avif,image/webp,image/*,*/*;q=0.8", "https://x.com/a")
+    private val script = RequestKind.of("*/*", "https://x.com/lib/a.js?v=1")
+    private val unclear = RequestKind.of("*/*", "https://x.com/collect")
+
+    @Test fun requestKindsAreReadFromTheHeadersAndTheFileEnding() {
+        assertEquals(RequestKind.IMAGE, picture)
+        assertEquals(RequestKind.SCRIPT, script)
+        assertEquals(RequestKind.STYLE, RequestKind.of("text/css,*/*;q=0.1", "https://x.com/a.js"))
+        assertEquals(RequestKind.FRAME, RequestKind.of("text/html,application/xhtml+xml,application/xml;q=0.9", "https://x.com/"))
+        assertEquals(RequestKind.FETCH, RequestKind.of("application/json", "https://x.com/a.js"))
+        assertEquals(RequestKind.FONT, RequestKind.of("*/*", "https://x.com/f.woff2"))
+        // A picture says it is one, so a plain request for a .png is a page's own code asking.
+        assertEquals(unclear, RequestKind.of("*/*", "https://x.com/a.png"))
+        assertEquals(RequestKind.ANY, RequestKind.of(null, "https://x.js"))
+        assertEquals(0, unclear and (RequestKind.IMAGE or RequestKind.STYLE or RequestKind.FRAME))
+    }
+
+    @Test fun rulesForSomeKindsOnlyTouchThoseKinds() {
+        val images = engine("||x.com^\$image")
+        assertTrue(images.shouldBlock("https://x.com/a", "n.com", picture))
+        assertFalse(images.shouldBlock("https://x.com/lib/a.js", "n.com", script))
+        assertFalse(images.shouldBlock("https://x.com/collect", "n.com", unclear))
+        assertFalse(images.isBlockedDomain("x.com"))
+
+        val notScripts = engine("||x.com^\$~script,third-party")
+        assertTrue(notScripts.shouldBlock("https://x.com/a", "n.com", picture))
+        assertFalse(notScripts.shouldBlock("https://x.com/lib/a.js", "n.com", script))
+        assertFalse(notScripts.shouldBlock("https://x.com/collect", "n.com", unclear))
+
+        val notPictures = engine("||x.com^\$~image")
+        assertTrue(notPictures.shouldBlock("https://x.com/collect", "n.com", unclear))
+        assertFalse(notPictures.shouldBlock("https://x.com/a", "n.com", picture))
+    }
+
+    @Test fun exceptionsForSomeKindsLetOnlyThoseThrough() {
+        val e = engine("||x.com^", "@@||x.com^\$script")
+        assertFalse(e.shouldBlock("https://x.com/lib/a.js", "n.com", script))
+        assertTrue(e.shouldBlock("https://x.com/a", "n.com", picture))
+        // It could be the script the exception is for, so it is let through.
+        assertFalse(e.shouldBlock("https://x.com/collect", "n.com", unclear))
+    }
+
+    @Test fun rulesAboutThePageItselfDoNotBecomeRulesAboutItsRequests() {
+        assertFalse(engine("||x.com^\$inline-script").shouldBlock("https://x.com/a", "n.com", script))
+        assertTrue(engine("||x.com^", "@@||x.com^\$inline-script").shouldBlock("https://x.com/a", "n.com", script))
+        assertTrue(engine("||x.com^\$~document").shouldBlock("https://x.com/a", "n.com", unclear))
+    }
+
+    /** Nothing here waits for [LiveEngine.compile]: the first page may ask at once. */
+    @Test fun theBuiltInListIsInForceBeforeTheDownloadedOnesAreRead() {
+        val live = LiveEngine { File("src/main/assets/filters/builtin.txt").reader() }
+        assertTrue(live.engine.shouldBlock("https://www.google-analytics.com/analytics.js", "a.com", script))
+
+        val list = File.createTempFile("list", ".txt")
+        try {
+            list.writeText("||only-downloaded.example^")
+            assertFalse(live.engine.shouldBlock("https://only-downloaded.example/a", "a.com", script))
+            live.compile(listOf(list, File("no-such-list.txt")))
+            assertTrue(live.engine.shouldBlock("https://only-downloaded.example/a", "a.com", script))
+            assertTrue(live.engine.shouldBlock("https://www.google-analytics.com/analytics.js", "a.com", script))
+        } finally {
+            list.delete()
+        }
+    }
+
     @Test fun regexRules() {
         val e = engine("/^https?:\\/\\/[a-z]{8}\\.xyz\\//")
         assertTrue(e.shouldBlock("https://abcdefgh.xyz/p", null))
