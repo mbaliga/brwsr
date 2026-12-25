@@ -161,8 +161,8 @@ The filter speed test runs against real lists if you fetch them into `app/build/
 CI builds a debug APK on every push and publishes `main` to the **brwsr-latest** prerelease.
 
 **Signed release (Play upload)** builds the minified release. Run by hand or on a `v*` tag, it signs
-with the upload key from the `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
-`ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` secrets. On a pull request it only proves the build.
+with the upload key from the `BRWSR_UPLOAD_KEYSTORE_B64`, `BRWSR_UPLOAD_KEYSTORE_PASSWORD`,
+`BRWSR_UPLOAD_KEY_ALIAS` and `BRWSR_UPLOAD_KEY_PASSWORD` secrets (or the older `ANDROID_` names). On a pull request it only proves the build.
 Store texts are in `fastlane/`, the Play answers and privacy policy in `docs/store/`.
 
 ### Layout
