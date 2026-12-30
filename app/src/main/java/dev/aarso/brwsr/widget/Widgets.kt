@@ -92,7 +92,7 @@ class PagesWidget : BrwsrWidget() {
                 .glyph(R.drawable.w_pages).pad(search(c, main = true)).tap(press(c, WidgetAsk.Search))
         }
         if (!show) {
-            return Face().label(c.getString(R.string.w_open)).title(c.count(R.plurals.w_n_pages, s.count)).body(c.getString(R.string.w_pages_hidden))
+            return Face().label(c.getString(R.string.w_open)).title(c.count(R.plurals.w_n_pages, s.count)).figure().body(c.getString(R.string.w_pages_hidden))
                 .glyph(R.drawable.w_pages).pad(names(c, widgetId, false)).pad(wall(c)).tap(press(c, WidgetAsk.Pages))
         }
         return shown(c, s.names).pad(names(c, widgetId, true)).pad(wall(c))
@@ -113,7 +113,7 @@ class SitesWidget : BrwsrWidget() {
                 .glyph(R.drawable.w_sites).pad(search(c, main = true)).tap(press(c, WidgetAsk.Search))
         }
         if (!show) {
-            return Face().label(c.getString(R.string.w_sites)).title(c.count(R.plurals.w_n_sites, s.count)).body(c.getString(R.string.w_sites_hidden))
+            return Face().label(c.getString(R.string.w_sites)).title(c.count(R.plurals.w_n_sites, s.count)).figure().body(c.getString(R.string.w_sites_hidden))
                 .glyph(R.drawable.w_sites).pad(names(c, widgetId, false)).pad(search(c)).tap(press(c, WidgetAsk.Pages))
         }
         return shown(c, s.names).pad(names(c, widgetId, true)).pad(search(c))
@@ -139,8 +139,8 @@ class BlockingWidget : BrwsrWidget() {
         val latest = s.latest
         when {
             !s.ads -> f.label(c.getString(R.string.app_name)).title(c.getString(R.string.w_blocking_off))
-            latest == null -> f.label(c.getString(R.string.w_blocking)).title(c.getString(R.string.w_blocked, number(0)))
-            else -> f.label(c.date(latest.day, "dMMM")).title(c.getString(R.string.w_blocked, number(latest.count)))
+            latest == null -> f.label(c.getString(R.string.w_blocking)).title(c.getString(R.string.w_blocked, number(0))).figure()
+            else -> f.label(c.date(latest.day, "dMMM")).title(c.getString(R.string.w_blocked, number(latest.count))).figure()
         }
         val rows = listOf(
             R.string.w_ads to c.getString(if (s.ads) R.string.w_is_blocked else R.string.w_is_allowed),
@@ -174,7 +174,7 @@ class KeptWidget : BrwsrWidget() {
     private fun face(c: Context, s: KeptState): Face {
         val f = Face().label(c.getString(R.string.w_kept_here)).glyph(R.drawable.w_phone).tap(press(c, WidgetAsk.Data))
         if (s.nothing) return f.title(c.getString(R.string.w_kept_none)).body(c.getString(R.string.w_kept_none_body))
-        f.title(c.count(R.plurals.w_n_pages, s.pages))
+        f.title(c.count(R.plurals.w_n_pages, s.pages)).figure()
         val rows = listOf(
             R.string.w_open to number(s.open),
             R.string.w_sites_visited to number(s.sites),
