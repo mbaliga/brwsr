@@ -7,7 +7,7 @@ Five widgets. All resize both ways, from one row (110 x 40 dp) up, follow light 
 | Search | The search engine in use | Settings | Opens the wall with the address bar and keyboard. Buttons: Search, Pages, Blocking |
 | Open pages | How many pages are open; after Show, their titles and sites | The addresses kept for the next start, titles from history | A title opens that page. Pages opens the wall |
 | Your sites | How many sites you pinned or visited; after Show, their names | The landing wall's sites, pinned first. The ones brwsr starts out with are not counted | A name opens that site |
-| Blocking | How many requests were blocked on the latest day, and what is refused: ads, cookies, pop-ups | Settings, sites allowed cookies, and one date with one number | Opens Settings at Blocking |
+| Blocking | How many requests were blocked on the latest day, and what is refused: ads and trackers, cookies, pop-ups | Settings, sites allowed cookies, and one date with one number | Opens Settings at Blocking |
 | Kept on phone | Pages in history, open pages, sites visited, sites allowed cookies, sites you changed | Counts of what the app stores | Clear… opens Settings at Data, which asks before it clears |
 
 ## Privacy

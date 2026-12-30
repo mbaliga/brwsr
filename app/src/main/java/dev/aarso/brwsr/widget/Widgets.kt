@@ -74,8 +74,8 @@ class SearchWidget : BrwsrWidget() {
     override fun face(c: Context, widgetId: Int): Face = face(c, read(c) { settings.searchEngine.label })
     override fun sample(c: Context): Face = face(c, "DuckDuckGo")
 
-    private fun face(c: Context, engine: String) = Face().label(engine).title(c.getString(R.string.w_search))
-        .body(c.getString(R.string.w_search_body)).glyph(R.drawable.w_search)
+    private fun face(c: Context, engine: String) = Face().label(c.getString(R.string.app_name)).title(c.getString(R.string.w_search))
+        .body(engine).glyph(R.drawable.w_search)
         .pad(search(c, main = true)).pad(wall(c))
         .pad(Face.Pad(R.drawable.w_shield, c.getString(R.string.w_blocking), press(c, WidgetAsk.Blocking)))
         .tap(press(c, WidgetAsk.Search))
@@ -87,11 +87,11 @@ class PagesWidget : BrwsrWidget() {
         val show = WidgetSwitch.on(c, widgetId, NAMES)
         val s = read(c) { pagesState(settings.restoreUrls.lines(), history::titleOf, show) }
         if (s.count == 0) {
-            return Face().label(c.getString(R.string.w_pages)).title(c.getString(R.string.w_pages_none)).body(c.getString(R.string.w_pages_none_body))
+            return Face().label(c.getString(R.string.w_open)).title(c.getString(R.string.w_pages_none)).body(c.getString(R.string.w_pages_none_body))
                 .glyph(R.drawable.w_pages).pad(search(c, main = true)).tap(press(c, WidgetAsk.Search))
         }
         if (!show) {
-            return Face().label(c.getString(R.string.w_pages)).title(c.count(R.plurals.w_n_pages, s.count)).body(c.getString(R.string.w_pages_hidden))
+            return Face().label(c.getString(R.string.w_open)).title(c.count(R.plurals.w_n_pages, s.count)).body(c.getString(R.string.w_pages_hidden))
                 .glyph(R.drawable.w_pages).pad(names(c, widgetId, false)).pad(wall(c)).tap(press(c, WidgetAsk.Pages))
         }
         return shown(c, s.names).pad(wall(c)).pad(names(c, widgetId, true))
@@ -99,7 +99,7 @@ class PagesWidget : BrwsrWidget() {
 
     override fun sample(c: Context): Face = shown(c, made(c, R.array.w_sample_pages)).pad(wall(c)).pad(search(c))
 
-    private fun shown(c: Context, names: List<Named>) = named(c, R.string.w_pages, R.drawable.w_pages, names)
+    private fun shown(c: Context, names: List<Named>) = named(c, R.string.w_open, R.drawable.w_pages, names)
 }
 
 /** The sites pinned to the landing wall, then the ones visited most. */
@@ -138,8 +138,8 @@ class BlockingWidget : BrwsrWidget() {
         val latest = s.latest
         when {
             !s.ads -> f.label(c.getString(R.string.app_name)).title(c.getString(R.string.w_blocking_off))
-            latest == null -> f.label(c.getString(R.string.w_blocking_on)).title(c.getString(R.string.w_blocked_none))
-            else -> f.label(c.date(latest.day, "dMMMM")).title(c.getString(R.string.w_blocked, number(latest.count)))
+            latest == null -> f.label(c.getString(R.string.w_blocking)).title(c.getString(R.string.w_blocked, number(0)))
+            else -> f.label(c.date(latest.day, "dMMM")).title(c.getString(R.string.w_blocked, number(latest.count)))
         }
         val rows = listOf(
             R.string.w_ads to c.getString(if (s.ads) R.string.w_is_blocked else R.string.w_is_allowed),
@@ -171,11 +171,11 @@ class KeptWidget : BrwsrWidget() {
     override fun sample(c: Context): Face = face(c, KeptState(pages = 84, open = 4, sites = 9, cookieSites = 2, changed = 3))
 
     private fun face(c: Context, s: KeptState): Face {
-        val f = Face().label(c.getString(R.string.w_kept)).glyph(R.drawable.w_phone).tap(press(c, WidgetAsk.Data))
+        val f = Face().label(c.getString(R.string.w_kept_here)).glyph(R.drawable.w_phone).tap(press(c, WidgetAsk.Data))
         if (s.nothing) return f.title(c.getString(R.string.w_kept_none)).body(c.getString(R.string.w_kept_none_body))
         f.title(c.count(R.plurals.w_n_pages, s.pages))
         val rows = listOf(
-            R.string.w_pages to number(s.open),
+            R.string.w_open to number(s.open),
             R.string.w_sites_visited to number(s.sites),
             R.string.w_cookies_allowed to (s.cookieSites?.let(::number) ?: c.getString(R.string.w_everywhere)),
             R.string.w_sites_changed to number(s.changed),
