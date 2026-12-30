@@ -18,7 +18,7 @@ enum class PuckMode(val label: String) { Joystick("Joystick"), Trackball("Trackb
 
 /** App-wide preferences as Compose state, written through to SharedPreferences. */
 class Settings(context: Context) {
-    private val prefs: SharedPreferences = context.getSharedPreferences("brwsr", Context.MODE_PRIVATE)
+    private val prefs: SharedPreferences = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
     var orbCorner by enumPref("orbCorner", Corner.BottomRight)
     var wallStyle by enumPref("wallStyle", WallStyle.Flat)
@@ -41,6 +41,8 @@ class Settings(context: Context) {
     var sendGpc by boolPref("sendGpc", true)
     var enabledLists by stringSetPref("enabledLists", FilterListCatalog.all.map { it.id }.toSet())
     var listsUpdatedAt by longPref("listsUpdatedAt", 0L)
+    /** The latest day something was blocked, and how many times (see [BlockedDay]). One day only. */
+    var blockedDay by stringPref("blockedDay", "")
 
     // Global look.
     var globalCss by stringPref("globalCss", "")
@@ -55,6 +57,8 @@ class Settings(context: Context) {
     var puckY by floatPref("puckY", -1f)
 
     var restoreUrls by stringPref("restoreUrls", "")
+
+    companion object { const val FILE = "brwsr" }
 
     private fun boolPref(key: String, def: Boolean) = pref(key, def, { getBoolean(key, def) }, { putBoolean(key, it) })
     private fun intPref(key: String, def: Int) = pref(key, def, { getInt(key, def) }, { putInt(key, it) })

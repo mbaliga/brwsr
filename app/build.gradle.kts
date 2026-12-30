@@ -53,6 +53,7 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     implementation(libs.crash.recovery)
+    implementation(libs.widget.kit)
 
     testImplementation(libs.junit)
 }

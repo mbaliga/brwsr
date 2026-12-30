@@ -226,7 +226,11 @@ class Browser(
     /** A link, a search or shared text from another app. Always its own page. */
     fun openFromOutside(text: String) {
         val url = UrlInput.fromOutside(text, settings.searchEngine)
-        if (url.isEmpty()) return
+        if (url.isNotEmpty()) openOwnPage(url)
+    }
+
+    /** [url] on a page of its own, or the page that already shows it. */
+    fun openOwnPage(url: String) {
         findOpen(url)?.let { select(it); showPage(); return }
         val blank = current?.takeIf { it.url == null }
         load(blank ?: newTab(), url)
@@ -681,7 +685,7 @@ class Browser(
                     val from = request.requestHeaders.entries.firstOrNull { it.key.equals("Referer", true) || it.key.equals("Origin", true) }
                     val host = from?.value?.let(Hosts::hostOf)
                     if (rules.of(host).adblockOff || !filters.engine.shouldBlock(request.url.toString(), host, kindOf(request))) return null
-                    filters.blockedCount.incrementAndGet()
+                    filters.countBlocked()
                     return nothing()
                 }
             })
@@ -702,7 +706,7 @@ class Browser(
             val url = request.url.toString()
             if (!url.startsWith("http")) return null
             if (!filters.engine.shouldBlock(url, t.pageHost, kindOf(request))) return null
-            filters.blockedCount.incrementAndGet()
+            filters.countBlocked()
             main.post { t.blocked++ }
             return nothing()
         }

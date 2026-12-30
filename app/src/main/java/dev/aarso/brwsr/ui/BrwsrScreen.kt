@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.viewinterop.AndroidView
@@ -37,6 +38,7 @@ import kotlinx.coroutines.delay
 import dev.aarso.brwsr.web.Browser
 import dev.aarso.brwsr.web.MouseInjector
 import dev.aarso.brwsr.web.SuggestClient
+import dev.aarso.brwsr.widget.WidgetAsk
 
 /** How long a background page stays on the stage: enough for it to draw once. */
 private const val STAGE_MILLIS = 350L
@@ -55,17 +57,35 @@ class ScreenActions(
 )
 
 @Composable
-fun BrwsrScreen(browser: Browser, actions: ScreenActions) {
+fun BrwsrScreen(browser: Browser, actions: ScreenActions, asked: WidgetAsk? = null, onAsked: () -> Unit = {}) {
     val settings = browser.settings
     val haptic = LocalHapticFeedback.current
     val tab = browser.current
     var expanded by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var overlay by remember { mutableStateOf<Overlay>(Overlay.None) }
+    var settingsPart by remember { mutableStateOf<SettingsPart?>(null) }
     var puckHidden by remember { mutableStateOf(false) }
     val mouse = remember { MouseInjector { browser.current?.webViewOrNull } }
 
     fun collapse() { expanded = false; menuOpen = false }
+
+    // A widget was pressed: put away what is up, then show what its button names.
+    LaunchedEffect(asked) {
+        if (asked == null) return@LaunchedEffect
+        collapse()
+        overlay = Overlay.None
+        withFrameNanos { }
+        when (asked) {
+            WidgetAsk.Search -> expanded = true
+            WidgetAsk.Blocking, WidgetAsk.Data -> {
+                settingsPart = if (asked == WidgetAsk.Data) SettingsPart.Data else SettingsPart.Blocking
+                overlay = Overlay.Settings
+            }
+            else -> Unit
+        }
+        onAsked()
+    }
 
     BackHandler {
         when {
@@ -307,7 +327,7 @@ fun BrwsrScreen(browser: Browser, actions: ScreenActions) {
                     onZappr = { collapse(); browser.startZappr() },
                     onCustomize = { collapse(); overlay = Overlay.Customize(null) },
                     onPin = { collapse(); tab?.url?.let { browser.topSites.addPinned(it, tab.title) } },
-                    onSettings = { collapse(); overlay = Overlay.Settings },
+                    onSettings = { collapse(); settingsPart = null; overlay = Overlay.Settings },
                 )
             }
         }
@@ -325,6 +345,7 @@ fun BrwsrScreen(browser: Browser, actions: ScreenActions) {
                 onRejectCookies = browser::setRejectCookies,
                 onBlockThirdParty = browser::setBlockThirdPartyCookies,
                 onClearBrowsing = actions.clearBrowsingData,
+                part = settingsPart,
                 onDismiss = { overlay = Overlay.None },
             )
             is Overlay.Customize -> {

@@ -1,5 +1,6 @@
 package dev.aarso.brwsr.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,6 +22,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,8 +45,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -65,6 +70,7 @@ import dev.aarso.brwsr.data.PuckMode
 import dev.aarso.brwsr.data.Settings
 import dev.aarso.brwsr.data.SiteRule
 import dev.aarso.brwsr.data.TextCase
+import kotlinx.coroutines.delay
 import java.text.DateFormat
 import java.util.Date
 
@@ -233,6 +239,23 @@ private fun InsetSlider(dp: Float, onChange: (Float) -> Unit) {
     }
 }
 
+/** The parts of Settings that something outside can open it at. */
+enum class SettingsPart { Blocking, Data }
+
+/** A section's name that scrolls itself, and what follows it, into view when [here]. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SectionLabel(text: String, here: Boolean) {
+    val spot = remember { BringIntoViewRequester() }
+    val below = with(LocalDensity.current) { 320.dp.toPx() }
+    LaunchedEffect(here) {
+        if (!here) return@LaunchedEffect
+        delay(60) // the sheet has to be laid out first
+        spot.bringIntoView(Rect(0f, 0f, 1f, below))
+    }
+    Box(Modifier.bringIntoViewRequester(spot)) { SectionLabel(text) }
+}
+
 @Composable
 fun SettingsSheet(
     settings: Settings,
@@ -246,6 +269,7 @@ fun SettingsSheet(
     onBlockThirdParty: (Boolean) -> Unit,
     onClearBrowsing: () -> Unit,
     onDismiss: () -> Unit,
+    part: SettingsPart? = null,
 ) {
     Sheet("Settings", onDismiss) {
         SectionLabel("Orb")
@@ -270,7 +294,7 @@ fun SettingsSheet(
             detail = "Sends the words you type to ${settings.searchEngine.label}. Never addresses",
         ) { settings.webSuggestions = it }
 
-        SectionLabel("Blocking")
+        SectionLabel("Blocking", here = part == SettingsPart.Blocking)
         ToggleRow("Reject all cookies", settings.rejectCookies, detail = "Allow them per site, from the site's menu", onChange = onRejectCookies)
         ToggleRow("Block ads & trackers", settings.adblock, detail = "$ruleCount rules · $blockedTotal blocked this session") { settings.adblock = it }
         ToggleRow("Clear ad spaces & cookie pop-ups", settings.cosmetic, detail = "Hides them, and answers cookie pop-ups with no") { settings.cosmetic = it }
@@ -296,7 +320,7 @@ fun SettingsSheet(
         Segmented(Hand.entries, settings.hand, { "${it.name} hand" }, { settings.hand = it; settings.puckX = -1f })
         Segmented(PuckMode.entries, settings.puckMode, { it.label }, { settings.puckMode = it })
 
-        SectionLabel("Data")
+        SectionLabel("Data", here = part == SettingsPart.Data)
         var clearing by remember { mutableStateOf(0) } // 0 idle, 1 asked, 2 done
         MenuRow(
             when (clearing) { 1 -> "Tap again to clear"; 2 -> "Cleared"; else -> "Clear browsing data" },

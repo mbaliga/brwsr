@@ -17,7 +17,7 @@ import java.io.File
  * Every page you have visited, on this phone only. It feeds the address bar's local results and
  * is wiped by "Clear browsing data". Capped so it never grows without bound.
  */
-class History(context: Context, private val scope: CoroutineScope) {
+class History(context: Context, private val scope: CoroutineScope, private val changed: () -> Unit = {}) {
     private val file = File(context.filesDir, "history.json")
     private val pages = LinkedHashMap<String, OmniEntry>(load())
     private var saveJob: Job? = null
@@ -73,6 +73,7 @@ class History(context: Context, private val scope: CoroutineScope) {
     }.getOrDefault(emptyMap())
 
     private fun scheduleSave() {
+        changed()
         saveJob?.cancel()
         val snapshot = pages.values.toList() // taken here, on the caller's thread, so the writer never races edits
         saveJob = scope.launch(Dispatchers.IO) {
