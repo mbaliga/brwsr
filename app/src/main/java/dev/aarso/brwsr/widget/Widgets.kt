@@ -50,6 +50,7 @@ abstract class BrwsrWidget : KitWidget() {
 
     protected fun wall(c: Context) = Face.Pad(R.drawable.w_pages, c.getString(R.string.w_pages_short), press(c, WidgetAsk.Pages))
 
+    /** Always the first button: a widget two cells wide has room for only one. */
     protected fun names(c: Context, id: Int, shown: Boolean) = Face.Pad(
         if (shown) R.drawable.w_hide else R.drawable.w_show, c.getString(if (shown) R.string.w_hide else R.string.w_show), !shown,
         WidgetSwitch.press(c, id, NAMES),
@@ -94,7 +95,7 @@ class PagesWidget : BrwsrWidget() {
             return Face().label(c.getString(R.string.w_open)).title(c.count(R.plurals.w_n_pages, s.count)).body(c.getString(R.string.w_pages_hidden))
                 .glyph(R.drawable.w_pages).pad(names(c, widgetId, false)).pad(wall(c)).tap(press(c, WidgetAsk.Pages))
         }
-        return shown(c, s.names).pad(wall(c)).pad(names(c, widgetId, true))
+        return shown(c, s.names).pad(names(c, widgetId, true)).pad(wall(c))
     }
 
     override fun sample(c: Context): Face = shown(c, made(c, R.array.w_sample_pages)).pad(wall(c)).pad(search(c))
@@ -115,7 +116,7 @@ class SitesWidget : BrwsrWidget() {
             return Face().label(c.getString(R.string.w_sites)).title(c.count(R.plurals.w_n_sites, s.count)).body(c.getString(R.string.w_sites_hidden))
                 .glyph(R.drawable.w_sites).pad(names(c, widgetId, false)).pad(search(c)).tap(press(c, WidgetAsk.Pages))
         }
-        return shown(c, s.names).pad(search(c)).pad(names(c, widgetId, true))
+        return shown(c, s.names).pad(names(c, widgetId, true)).pad(search(c))
     }
 
     override fun sample(c: Context): Face = shown(c, made(c, R.array.w_sample_sites)).pad(search(c)).pad(wall(c))

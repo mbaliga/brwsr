@@ -13,9 +13,10 @@ Five widgets. All resize both ways, from one row (110 x 40 dp) up, follow light 
 ## Privacy
 
 - Titles, names and addresses stay hidden until you press **Show** on that widget. Each placed widget has its own switch. Hide puts them away.
+- Show and Hide need two rows. A widget shrunk to one row keeps its last choice: make it taller to change it.
 - While hidden, the launcher is given only a count. When shown, a press carries a short fingerprint of the address, never the address.
 - brwsr has no private pages, no bookmarks and no list of downloads, so no widget speaks of them.
-- The blocked count is one date and one number. The next day replaces it, and Clear browsing data removes it. The date is always shown with it, so an old number never reads as today's.
+- The blocked count is one date and one number. The next day replaces it, and Clear browsing data removes it. The date is shown above it, and always read aloud; a widget one line tall has room for the number only. It never says "today".
 - Nothing is deleted from a widget.
 
 ## How it works
