@@ -94,7 +94,7 @@ data class SiteRule(
 }
 
 /** Per-site rules keyed by host (without www). Compose state; persisted as one JSON file. */
-class SiteRules(context: Context, private val scope: CoroutineScope) {
+class SiteRules(context: Context, private val scope: CoroutineScope, private val changed: () -> Unit = {}) {
     private val file = File(context.filesDir, "sites.json")
     var all by mutableStateOf(load())
         private set
@@ -131,6 +131,7 @@ class SiteRules(context: Context, private val scope: CoroutineScope) {
     }.getOrDefault(emptyMap())
 
     private fun scheduleSave() {
+        changed()
         saveJob?.cancel()
         saveJob = scope.launch(Dispatchers.IO) {
             delay(300)

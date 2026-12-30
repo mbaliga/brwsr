@@ -56,16 +56,18 @@ In the app's private storage:
 - A small picture of the top of a page and the site's icon, per site (the picture can include
   whatever was on screen, such as a signed-in page)
 - The addresses of your open pages, so they are there next time
+- The latest day something was blocked and how many times, as one date and one number
 - Your settings, your changes to individual sites (elements you hid, colours, fonts, CSS), and
   the downloaded filter lists
 - What Android's WebView keeps: allowed cookies, local storage, cache and similar site data
 
 There is no private (incognito) mode. The app has no password manager or form-fill of its own.
-Nothing is stored in a cloud: the app opts out of Android's cloud backup and of copying its data
+Home screen widgets, if you add them, show counts only; page titles and site names appear on a widget
+only after you press Show on it. Nothing is stored in a cloud: the app opts out of Android's cloud backup and of copying its data
 to a new phone. Android's own autofill, if you have enabled a service, is outside the app.
 
 **Deleting it.** Settings, Clear browsing data removes history, the landing wall's sites with
-their pictures and icons, cookies, site storage, the cache, and each page's back list. It keeps
+their pictures and icons, cookies, site storage, the cache, the blocked count, and each page's back list. It keeps
 your open pages and your changes to individual sites. Android's Clear storage for brwsr, or
 uninstalling, removes everything. Files you save go to your Downloads folder and stay there.
 

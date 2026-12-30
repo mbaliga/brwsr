@@ -14,3 +14,4 @@ For the release APK, on your phone. None of these has been run on a device.
 10. **Files.** Tap a PDF or image download. The bar asks first; Save puts it in Downloads. Upload a photo somewhere.
 11. **Desktop site.** Turn it on. The puck moves the cursor, the buttons click, the right one opens the page's own menu, the wheel scrolls.
 12. **Keyboard and video.** Tap a text box near the bottom of a page: it stays above the keyboard. Play a video full screen, then go back: only the video closes. Leave the app with sound playing: it stops.
+13. **Widgets.** Add all five from the launcher. Search: the keyboard is up and what you type opens as a new page. Open pages: press Show, then a title: that page opens; Hide puts the titles away. Block something, leave: the Blocking number has grown. Kept on phone, Clear…: Settings opens at Data, and nothing is cleared until you press twice there.

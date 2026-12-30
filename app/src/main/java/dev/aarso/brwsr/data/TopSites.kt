@@ -34,7 +34,7 @@ data class Site(
  * The landing wall's data: sites ranked by "frecency" (visits that fade with a two-week
  * half-life), pinned first; plus a thumbnail and favicon per host on disk.
  */
-class TopSites(context: Context, private val scope: CoroutineScope) {
+class TopSites(context: Context, private val scope: CoroutineScope, private val changed: () -> Unit = {}) {
     private val file = File(context.filesDir, "topsites.json")
     private val thumbDir = File(context.filesDir, "thumbs").apply { mkdirs() }
     private val iconDir = File(context.filesDir, "icons").apply { mkdirs() }
@@ -165,6 +165,7 @@ class TopSites(context: Context, private val scope: CoroutineScope) {
     ).mapIndexed { i, (h, t) -> h to Site(h, "https://$h/", t, lastVisit = System.currentTimeMillis() - i * 60_000L) }.toMap()
 
     private fun scheduleSave() {
+        changed()
         saveJob?.cancel()
         saveJob = scope.launch(Dispatchers.IO) {
             delay(500)

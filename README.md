@@ -174,9 +174,10 @@ Store texts are in `fastlane/`, the Play answers and privacy policy in `docs/sto
 | `…/data/` | Settings, per-site rules, history, top sites |
 | `…/web/` | `Browser` (pages, WebView, blocking, injection), `CookieGate`, `SuggestClient`, `JsBridge`, `MouseInjector` |
 | `…/ui/` | Orb & pill, site menu, wall, puck, Zappr bar, sheets, problem page, download bar |
+| `…/widget/` | Home screen widgets ([`docs/WIDGETS.md`](docs/WIDGETS.md)) |
 | `app/src/main/assets/js/` | `page.js` (document-start: cosmetic CSS, zaps, site look, cookie pop-ups, Nakd, GPC), `zappr.js`, `reader.js`, `desktop.js` |
 | `art/` | App icon source + generator |
-| `shared-libraries/` | Submodule — `com.asystemofcells:crash-recovery` |
+| `shared-libraries/` | Submodule — `com.asystemofcells:crash-recovery` and `:widget-kit` |
 
 ## Icon
 

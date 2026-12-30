@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Words of the home screen widgets (docs/WIDGETS.md). Short: a line can be 102dp wide with text at 150%. -->
+<resources>
+    <string name="w_trouble">Open brwsr</string>
+    <string name="w_show">Show</string>
+    <string name="w_hide">Hide</string>
+
+    <string name="w_search">Search</string>
+    <string name="w_search_about">Type words or an address.</string>
+
+    <string name="w_pages">Open pages</string>
+    <string name="w_open">Open</string>
+    <string name="w_pages_short">Pages</string>
+    <string name="w_pages_about">The pages you left open. Titles stay hidden until you press Show.</string>
+    <string name="w_pages_hidden">Titles hidden.</string>
+    <string name="w_pages_none">No pages</string>
+    <string name="w_pages_none_body">Pages you leave open show here.</string>
+    <plurals name="w_n_pages">
+        <item quantity="one">%s page</item>
+        <item quantity="other">%s pages</item>
+    </plurals>
+
+    <string name="w_sites">Your sites</string>
+    <string name="w_sites_about">Sites you pinned or visit most. Names stay hidden until you press Show.</string>
+    <string name="w_sites_hidden">Names hidden.</string>
+    <string name="w_sites_none">No sites</string>
+    <string name="w_sites_none_body">Sites you pin or visit show here.</string>
+    <plurals name="w_n_sites">
+        <item quantity="one">%s site</item>
+        <item quantity="other">%s sites</item>
+    </plurals>
+
+    <string name="w_blocking">Blocking</string>
+    <string name="w_blocking_about">Ads and trackers blocked on the last day you browsed, and what is refused.</string>
+    <string name="w_blocking_off">Blocking off</string>
+    <string name="w_blocked">%s blocked</string>
+    <string name="w_ads">Ads</string>
+    <string name="w_cookies">Cookies</string>
+    <string name="w_popups">Pop-ups</string>
+    <string name="w_lists">Filter lists</string>
+    <string name="w_is_blocked">Blocked</string>
+    <string name="w_is_refused">Refused</string>
+    <string name="w_is_allowed">Allowed</string>
+    <string name="w_fetched">From %s</string>
+    <string name="w_not_fetched">Built-in only</string>
+    <plurals name="w_n_sites_allowed">
+        <item quantity="one">%s site allowed</item>
+        <item quantity="other">%s sites allowed</item>
+    </plurals>
+
+    <string name="w_kept">Kept on phone</string>
+    <string name="w_kept_here">Kept here</string>
+    <string name="w_kept_about">How much brwsr remembers here, and the way to clear it.</string>
+    <string name="w_kept_none">None kept</string>
+    <string name="w_kept_none_body">No history, open pages or sites with cookies.</string>
+    <string name="w_sites_visited">Sites</string>
+    <string name="w_cookies_allowed">Sites allowed cookies</string>
+    <string name="w_sites_changed">Sites you changed</string>
+    <string name="w_everywhere">All</string>
+    <string name="w_clear">Clear…</string>
+
+    <!-- Made up, for the launcher's list of widgets only. Title|site -->
+    <string-array name="w_sample_pages">
+        <item>Ferry times, Daryavadi harbour|ferries.example</item>
+        <item>Fish curry with raw mango|kitchen.example</item>
+        <item>How tides work|tides.example</item>
+    </string-array>
+    <string-array name="w_sample_sites">
+        <item>Daryavadi Library|library.example</item>
+        <item>Harbour weather|weather.example</item>
+        <item>Tide tables|tides.example</item>
+    </string-array>
+</resources>

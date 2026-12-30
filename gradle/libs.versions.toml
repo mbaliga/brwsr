@@ -25,6 +25,7 @@ androidx-compose-material-icons = { group = "androidx.compose.material", name = 
 androidx-compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 crash-recovery = { group = "com.asystemofcells", name = "crash-recovery", version = "1.8.0" }
+widget-kit = { group = "com.asystemofcells", name = "widget-kit", version = "0.1.0" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 
 [plugins]

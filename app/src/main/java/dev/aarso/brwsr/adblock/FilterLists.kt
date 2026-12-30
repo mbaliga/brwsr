@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.aarso.brwsr.data.BlockedDay
 import dev.aarso.brwsr.data.FilterListCatalog
 import dev.aarso.brwsr.data.Settings
 import kotlinx.coroutines.CoroutineScope
@@ -42,11 +43,27 @@ class FilterLists(
 
     /** Running total for the session — the menu shows it as a number, nothing more. */
     val blockedCount = AtomicLong(0)
+    /** The same count, kept for the latest day only: the home screen widget shows it. */
+    private val day = BlockedDay(settings.blockedDay)
+
+    fun countBlocked() {
+        blockedCount.incrementAndGet()
+        day.add()
+    }
+
+    fun saveBlockedDay() { settings.blockedDay = day.text() }
+
+    fun forgetBlockedDay() {
+        day.clear()
+        saveBlockedDay()
+    }
 
     private val dir = File(context.filesDir, "filters").apply { mkdirs() }
     private var job: Job? = null
 
+    /** Once, when the browser opens: a widget being drawn must not make the app read or fetch lists. */
     fun start() {
+        if (job != null) return
         job = scope.launch {
             compile()
             if (System.currentTimeMillis() - settings.listsUpdatedAt > MAX_AGE_MS || cachedIds().isEmpty()) update()
